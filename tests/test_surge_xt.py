@@ -6,7 +6,7 @@ from common.parameter import Symbol
 from modalapi.pedalboard import _patch_parameters
 from modalapi.plugin import Plugin
 from plugins.customization import lookup
-from plugins.surge_xt import PATCH_SYMBOL, SURGE_URI, _read_patches, patch_list, patch_tree
+from plugins.surge_xt import PATCH_SYMBOL, SURGE_URI, _folder_at, _read_patches, patch_list, patch_tree
 
 _BASE = SURGE_URI + ":"
 _CUTOFF = Symbol("a_filter1_cutoff")
@@ -71,3 +71,17 @@ def test_tree_splits_categories_and_third_party_folders(tmp_path):
     someone = root.folders["3rd party"].folders["Someone"]
     assert [n for n, _ in someone.patches] == ["C"]
     assert [n for n, _ in someone.folders["Sub"].patches] == ["B"]
+
+
+def test_folder_lookup_follows_the_path(tmp_path):
+    root = patch_tree(patch_list([_bundle(tmp_path, [["Pads", "A"], ["3rd party / Someone/Sub", "B"]])]))
+    assert [n for n, _ in _folder_at(root, ("Pads",)).patches] == ["A"]
+    assert [n for n, _ in _folder_at(root, ("3rd party", "Someone", "Sub")).patches] == ["B"]
+    assert not _folder_at(root, ("Nope",)).patches
+
+
+def test_patch_list_falls_back_to_known_bundle_dirs(tmp_path, monkeypatch):
+    _read_patches.cache_clear()
+    bundle = _bundle(tmp_path, [["Pads", "A"]])
+    monkeypatch.setattr("plugins.surge_xt._BUNDLE_DIRS", (str(bundle),))
+    assert patch_list([]) == (("Pads", "A"),)

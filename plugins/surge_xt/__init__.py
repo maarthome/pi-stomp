@@ -16,13 +16,14 @@
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
 """Surge XT (maarthome/surge LV2): its controls are LV2 patch properties, not control
-ports, so the parameter window lists them as patch parameters. The first row picks the
-patch (category menu, then patches); the rest follow in playing order."""
+ports, so the parameter window lists them as patch parameters. The first row opens a
+folder browser over the patches, like Shortcircuit XT's; the rest follow in playing order."""
 
 from __future__ import annotations
 
 import json
 import os
+import time
 from dataclasses import dataclass, field
 from functools import lru_cache
 
@@ -30,12 +31,20 @@ from common.parameter import Parameter, ScalePoint, Symbol
 from modalapi.plugin_customization import PatchParam, PluginCustomization
 from plugins.customization import register
 from plugins.parameter_window import ParameterWindow
+from uilib.dialog import MessageDialog
 
 SURGE_URI = "https://surge-synthesizer.github.io/lv2/surge-xt"
 _BASE = SURGE_URI + ":"
 _PATCH_FILE = "surge-patches.json"
 _MY_PRESETS = "My presets"
-_THIRD_PARTY = "3rd party"
+_UP = ".. (up)"
+_LOADING_SECONDS = 2.5
+_BUNDLE_DIRS = (
+    "~/.lv2/Surge XT.lv2",
+    "/home/pistomp/.lv2/Surge XT.lv2",
+    "/usr/local/lib/lv2/Surge XT.lv2",
+    "/usr/lib/lv2/Surge XT.lv2",
+)
 
 PATCH_SYMBOL = Symbol("patch")
 
@@ -97,7 +106,7 @@ def _read_patches(path: str) -> tuple[tuple[str, str], ...]:
 
 def patch_list(bundles: list[str]) -> tuple[tuple[str, str], ...]:
     """(category, name) of every patch, in the plugin's own order."""
-    for bundle in bundles:
+    for bundle in (*bundles, *(os.path.expanduser(d) for d in _BUNDLE_DIRS)):
         patches = _read_patches(os.path.join(bundle, _PATCH_FILE))
         if patches:
             return patches
@@ -132,8 +141,20 @@ def patch_tree(patches: tuple[tuple[str, str], ...]) -> _Folder:
     return root
 
 
+Path = tuple[str, ...]
+
+
+def _folder_at(root: _Folder, path: Path) -> _Folder:
+    node = root
+    for part in path:
+        node = node.folders.get(part, _Folder())
+    return node
+
+
 class SurgeWindow(ParameterWindow):
-    """Parameter window whose top row opens the patch menus instead of an editor."""
+    """The Patch row opens the folder browser; the rest are the parameters."""
+
+    _loading: tuple[MessageDialog, float] | None = None
 
     def edit_symbol(self, symbol: Symbol, rotations: int, multiplier: float = 1.0) -> bool:
         if symbol == PATCH_SYMBOL:
@@ -141,47 +162,87 @@ class SurgeWindow(ParameterWindow):
         return super().edit_symbol(symbol, rotations, multiplier)
 
     def open_selection_dialog(self, parameter: Parameter) -> bool:
-        if parameter.symbol != PATCH_SYMBOL or not parameter.enum_values:
+        if parameter.symbol != PATCH_SYMBOL:
             return super().open_selection_dialog(parameter)
-        self._open_folder(patch_tree(patch_list(self._bundles())), "Patch", parameter, with_presets=True)
+        self._open_folder(())
         return True
+
+    def tick(self) -> None:
+        super().tick()
+        self._close_loading()
 
     def _bundles(self) -> list[str]:
         return [str(b) for b in (self.plugin.info or {}).get("bundles") or []]
 
-    def _open_folder(self, node: _Folder, title: str, parameter: Parameter, *, with_presets: bool = False) -> None:
+    def _patch_param(self) -> Parameter | None:
+        return self.plugin.parameters.get(PATCH_SYMBOL)
+
+    def _open_folder(self, path: Path) -> None:
         lcd = self.handler.lcd
+        patches = patch_list(self._bundles())
         if lcd is None:
             return
+        if not patches:
+            lcd.pstack.push_panel(
+                MessageDialog(lcd.pstack, "No patch list. Run build-lv2-pi.sh --deploy on the dev Pi.", title="Surge XT")
+            )
+            return
+        node = _folder_at(patch_tree(patches), path)
         items: list[tuple] = []
-        if with_presets:
-            items.append((_MY_PRESETS, self._open_presets, None))
-        for name, child in node.folders.items():
-            items.append((name, self._open_child, (child, name, parameter)))
-        for name, value in node.patches:
-            items.append((name, self._pick_patch, (parameter, value), abs(parameter.value - value) < 1e-6))
-        lcd.draw_selection_menu(items, title, auto_dismiss=True)
+        if path:
+            items.append((_UP, self._open_up, path))
+        else:
+            items.append(("/" + _MY_PRESETS, self._open_presets, None))
+        items += [("/" + name, self._open_child, (*path, name)) for name in node.folders]
+        items += [(name, self._load_patch, (name, value)) for name, value in node.patches]
+        lcd.draw_selection_menu(items, path[-1] if path else "Patch", auto_dismiss=True)
 
-    def _open_child(self, args: tuple[_Folder, str, Parameter]) -> None:
-        child, name, parameter = args
-        self._open_folder(child, name, parameter)
+    def _open_up(self, path: Path) -> None:
+        self._open_folder(path[:-1])
 
-    def _pick_patch(self, args: tuple[Parameter, float]) -> None:
-        parameter, value = args
+    def _open_child(self, path: Path) -> None:
+        self._open_folder(path)
+
+    def _load_patch(self, args: tuple[str, float]) -> None:
+        name, value = args
+        parameter = self._patch_param()
+        if parameter is None:
+            return
         self.handler.parameter_ui_value_commit(parameter, value)
+        self._show_loading(name)
 
     def _open_presets(self, _arg: None) -> None:
         lcd = self.handler.lcd
         if lcd is None:
             return
         presets = self.handler.plugin_user_presets(self.plugin)
-        items: list[tuple] = [(label, self._load_preset, uri) for label, uri in presets]
-        if not items:
-            items.append(("(none saved)", None, None))
+        items: list[tuple] = [(_UP, self._open_up, ("",))]
+        items += [(label, self._load_preset, (label, uri)) for label, uri in presets]
         lcd.draw_selection_menu(items, _MY_PRESETS, auto_dismiss=True)
 
-    def _load_preset(self, uri: str) -> None:
+    def _load_preset(self, args: tuple[str, str]) -> None:
+        name, uri = args
         self.handler.load_plugin_preset(self.plugin, uri)
+        self._show_loading(name)
+
+    def _show_loading(self, name: str) -> None:
+        lcd = self.handler.lcd
+        if lcd is None:
+            return
+        dialog = MessageDialog(lcd.pstack, f"Loading {name}...", title="Please wait", dismissable=False)
+        lcd.pstack.push_panel(dialog)
+        self._loading = (dialog, time.monotonic() + _LOADING_SECONDS)
+
+    def _close_loading(self) -> None:
+        lcd = self.handler.lcd
+        if self._loading is None or lcd is None:
+            return
+        dialog, deadline = self._loading
+        if time.monotonic() < deadline:
+            return
+        self._loading = None
+        if dialog in lcd.pstack.stack:
+            lcd.pstack.pop_panel(dialog)
 
 
 _PATCH_PARAMS = (
