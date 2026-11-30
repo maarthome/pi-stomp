@@ -28,9 +28,13 @@ import time
 from common.parameter import Parameter, ScalePoint, Symbol
 from modalapi.plugin import Plugin
 from modalapi.plugin_customization import PatchParam, extra_data_as
+from pistomp.controller import ControlType
+from pistomp.input.event import ControllerEvent, SwitchEvent, SwitchEventKind
+from plugins.base import _BACK_TWEAK_ID
 from plugins.customization import PluginCustomization, register
 from plugins.parameter_window import ParameterWindow
 from uilib.dialog import MessageDialog
+from uilib.menu import Menu, MenuItem
 from plugins.shortcircuit_xt.data import (
     BROWSE_URI,
     LOAD_MODE_URI,
@@ -78,6 +82,21 @@ def folder_items(listing: Listing, wave: bool) -> list[tuple[str, str, bool]]:
     return rows
 
 
+class _BackMenu(Menu):
+    """A selection menu that the back tweak closes, as it closes the parameter window."""
+
+    def on_event(self, event: ControllerEvent) -> bool:
+        if (
+            isinstance(event, SwitchEvent)
+            and event.kind is SwitchEventKind.PRESS
+            and event.controller.type == ControlType.KNOB
+            and event.controller.id == _BACK_TWEAK_ID
+        ):
+            self._dismiss()
+            return True
+        return super().on_event(event)
+
+
 class ScxtWindow(ParameterWindow):
     """Select part opens Part / Wave, then the folder menus; the rest are the macros."""
 
@@ -97,9 +116,25 @@ class ScxtWindow(ParameterWindow):
         if lcd is None:
             return True
         current = self._kind(parameter)
-        items = [(label, self._choose_kind, (parameter, i), i == current) for i, label in enumerate(KINDS)]
-        lcd.draw_selection_menu(items, "Select part", auto_dismiss=True, default_item=KINDS[current])
+        items: list[MenuItem] = [(label, self._choose_kind, (parameter, i), i == current) for i, label in enumerate(KINDS)]
+        self._menu(items, "Select part", default_item=KINDS[current])
         return True
+
+    def _menu(self, items: list[MenuItem], title: str, default_item: str | None = None) -> None:
+        lcd = self.handler.lcd
+        if lcd is None:
+            return
+        menu = _BackMenu(
+            title=title,
+            items=items,
+            auto_destroy=True,
+            default_item=default_item,
+            max_width=180,
+            max_height=200,
+            auto_dismiss=True,
+            action=lambda _event, item: item[1](item[2]),
+        )
+        lcd.pstack.push_panel(menu)
 
     @staticmethod
     def _kind(parameter: Parameter) -> int:
@@ -132,19 +167,16 @@ class ScxtWindow(ParameterWindow):
         if lcd is None or param is None:
             return
         wave = self._kind(param) == 1
-        items = [
+        items: list[MenuItem] = [
             (label, self._browse if is_folder else self._load, path)
             for label, path, is_folder in folder_items(listing, wave)
         ]
         title = posixpath.basename(listing.folder.rstrip("/")) or listing.folder
-        lcd.draw_selection_menu(items, f"{KINDS[1 if wave else 0]}: {title}", auto_dismiss=True)
+        self._menu(items, f"{KINDS[1 if wave else 0]}: {title}")
 
     def _load(self, path: str) -> None:
-        lcd = self.handler.lcd
-        if lcd is None:
-            return
-        items = [(label, self._load_with, (path, i)) for i, label in enumerate(LOAD_MODES)]
-        lcd.draw_selection_menu(items, posixpath.basename(path), auto_dismiss=True)
+        items: list[MenuItem] = [(label, self._load_with, (path, i)) for i, label in enumerate(LOAD_MODES)]
+        self._menu(items, posixpath.basename(path))
 
     def _load_with(self, args: tuple[str, int]) -> None:
         path, mode = args
