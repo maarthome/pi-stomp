@@ -29,9 +29,11 @@ from functools import lru_cache
 
 from common.parameter import Parameter, ScalePoint, Symbol
 from modalapi.plugin_customization import PatchParam, PluginCustomization
+from plugins.back_menu import push_menu
 from plugins.customization import register
 from plugins.parameter_window import ParameterWindow
 from uilib.dialog import MessageDialog
+from uilib.menu import MenuItem
 
 SURGE_URI = "https://surge-synthesizer.github.io/lv2/surge-xt"
 _BASE = SURGE_URI + ":"
@@ -188,14 +190,14 @@ class SurgeWindow(ParameterWindow):
             )
             return
         node = _folder_at(patch_tree(patches), path)
-        items: list[tuple] = []
+        items: list[MenuItem] = []
         if path:
             items.append((_UP, self._open_up, path))
         else:
             items.append(("/" + _MY_PRESETS, self._open_presets, None))
         items += [("/" + name, self._open_child, (*path, name)) for name in node.folders]
         items += [(name, self._load_patch, (name, value)) for name, value in node.patches]
-        lcd.draw_selection_menu(items, path[-1] if path else "Patch", auto_dismiss=True)
+        push_menu(lcd, items, path[-1] if path else "Patch")
 
     def _open_up(self, path: Path) -> None:
         self._open_folder(path[:-1])
@@ -216,9 +218,9 @@ class SurgeWindow(ParameterWindow):
         if lcd is None:
             return
         presets = self.handler.plugin_user_presets(self.plugin)
-        items: list[tuple] = [(_UP, self._open_up, ("",))]
+        items: list[MenuItem] = [(_UP, self._open_up, ("",))]
         items += [(label, self._load_preset, (label, uri)) for label, uri in presets]
-        lcd.draw_selection_menu(items, _MY_PRESETS, auto_dismiss=True)
+        push_menu(lcd, items, _MY_PRESETS)
 
     def _load_preset(self, args: tuple[str, str]) -> None:
         name, uri = args

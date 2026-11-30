@@ -28,13 +28,11 @@ import time
 from common.parameter import Parameter, ScalePoint, Symbol
 from modalapi.plugin import Plugin
 from modalapi.plugin_customization import PatchParam, extra_data_as
-from pistomp.controller import ControlType
-from pistomp.input.event import ControllerEvent, SwitchEvent, SwitchEventKind
-from plugins.base import _BACK_TWEAK_ID
+from plugins.back_menu import BackMenu
 from plugins.customization import PluginCustomization, register
 from plugins.parameter_window import ParameterWindow
 from uilib.dialog import MessageDialog
-from uilib.menu import Menu, MenuItem
+from uilib.menu import MenuItem
 from plugins.shortcircuit_xt.data import (
     BROWSE_URI,
     LOAD_MODE_URI,
@@ -82,21 +80,6 @@ def folder_items(listing: Listing, wave: bool) -> list[tuple[str, str, bool]]:
     return rows
 
 
-class _BackMenu(Menu):
-    """A selection menu that the back tweak closes, as it closes the parameter window."""
-
-    def on_event(self, event: ControllerEvent) -> bool:
-        if (
-            isinstance(event, SwitchEvent)
-            and event.kind is SwitchEventKind.PRESS
-            and event.controller.type == ControlType.KNOB
-            and event.controller.id == _BACK_TWEAK_ID
-        ):
-            self._dismiss()
-            return True
-        return super().on_event(event)
-
-
 class ScxtWindow(ParameterWindow):
     """Select part opens Part / Wave, then the folder menus; the rest are the macros."""
 
@@ -124,7 +107,7 @@ class ScxtWindow(ParameterWindow):
         lcd = self.handler.lcd
         if lcd is None:
             return
-        menu = _BackMenu(
+        menu = BackMenu(
             title=title,
             items=items,
             auto_destroy=True,
