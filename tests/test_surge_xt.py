@@ -58,7 +58,8 @@ def test_patch_row_is_an_enumeration_of_patch_names(tmp_path):
     assert [value for _, value in param.get_enum_value_list()] == [0.0, 0.5, 1.0]
 
 
-def test_missing_patch_list_leaves_a_plain_row(tmp_path):
+def test_missing_patch_list_leaves_a_plain_row(tmp_path, monkeypatch):
+    monkeypatch.setattr("plugins.surge_xt._BUNDLE_DIRS", ())
     _read_patches.cache_clear()
     customization = lookup(SURGE_URI)
     params = _patch_parameters(customization, {"bundles": [str(tmp_path)]}, "surge")
