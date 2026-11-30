@@ -38,6 +38,10 @@ if TYPE_CHECKING:
 class PluginExtraData:
     """Base for per-instance plugin data. Subclass and narrow with `extra_data_as`."""
 
+    def merged_with(self, prior: PluginExtraData | None) -> PluginExtraData:
+        """A patch update carries one property; a plugin fed by several keeps the rest of `prior`."""
+        return self
+
 
 _TExtra = TypeVar("_TExtra", bound=PluginExtraData)
 

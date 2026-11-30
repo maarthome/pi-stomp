@@ -939,7 +939,10 @@ class Modhandler(Handler):
         or the value is unchanged."""
         plugin.apply_patch_value(param_uri, value)
         extra = patch_extra_data(plugin.uri, param_uri, value)
-        if extra is None or extra == plugin.customization.extra_data:
+        if extra is None:
+            return False
+        extra = extra.merged_with(plugin.customization.extra_data)
+        if extra == plugin.customization.extra_data:
             return False
         plugin.customization = replace(plugin.customization, extra_data=extra)
         return True
