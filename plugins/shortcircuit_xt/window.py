@@ -31,6 +31,7 @@ from plugins.customization import PluginCustomization, register
 from plugins.parameter_window import ParameterWindow
 from plugins.shortcircuit_xt.data import (
     BROWSE_URI,
+    LOAD_MODE_URI,
     LOAD_PATH_URI,
     SCXT_URI,
     Listing,
@@ -41,6 +42,7 @@ from plugins.shortcircuit_xt.data import (
 
 SELECT_SYMBOL = Symbol("select_part")
 KINDS = ("Part", "Wave")
+LOAD_MODES = ("Add", "Replace")
 _UP = ".. (up)"
 _MACRO_COUNT = 16
 
@@ -133,7 +135,17 @@ class ScxtWindow(ParameterWindow):
         lcd.draw_selection_menu(items, f"{KINDS[1 if wave else 0]}: {title}", auto_dismiss=True)
 
     def _load(self, path: str) -> None:
-        self.handler.ws_bridge.send_patch_string(self.plugin.instance_id, LOAD_PATH_URI, path)
+        lcd = self.handler.lcd
+        if lcd is None:
+            return
+        items = [(label, self._load_with, (path, i)) for i, label in enumerate(LOAD_MODES)]
+        lcd.draw_selection_menu(items, posixpath.basename(path), auto_dismiss=True)
+
+    def _load_with(self, args: tuple[str, int]) -> None:
+        path, mode = args
+        bridge = self.handler.ws_bridge
+        bridge.send_patch_param(self.plugin.instance_id, LOAD_MODE_URI, float(mode))
+        bridge.send_patch_string(self.plugin.instance_id, LOAD_PATH_URI, path)
 
 
 register(

@@ -27,6 +27,7 @@ SCXT_URI = "https://github.com/maarthome/shortcircuit-xt#lv2"
 MACRO_NAMES_URI = SCXT_URI + "-macro_names"
 BROWSE_URI = SCXT_URI + "-browse"
 LISTING_URI = SCXT_URI + "-listing"
+LOAD_MODE_URI = SCXT_URI + "-load_mode"
 LOAD_PATH_URI = SCXT_URI + "-load_path"
 
 _WAVE_EXTENSIONS = (".wav", ".flac", ".mp3", ".opus", ".aif", ".aiff")
