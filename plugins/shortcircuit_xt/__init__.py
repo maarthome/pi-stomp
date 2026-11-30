@@ -15,9 +15,9 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Shortcircuit XT (maarthome/shortcircuit-xt LV2): macro names and a file browser panel."""
+"""Shortcircuit XT (maarthome/shortcircuit-xt LV2): macro names and loading files from the display."""
 
-from plugins.shortcircuit_xt import panel  # noqa: F401
+from plugins.shortcircuit_xt import window  # noqa: F401
 from plugins.shortcircuit_xt.data import SCXT_URI
 
 __all__ = ["SCXT_URI"]

@@ -15,49 +15,71 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
-"""What Shortcircuit XT reports as patch properties: macro names and the file browser view."""
+"""What Shortcircuit XT reports as patch properties: its macro names and folder listings."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from modalapi.plugin_customization import PluginExtraData
 
 SCXT_URI = "https://github.com/maarthome/shortcircuit-xt#lv2"
 MACRO_NAMES_URI = SCXT_URI + "-macro_names"
-HW_VIEW_URI = SCXT_URI + "-hw_view"
-HW_CMD_URI = SCXT_URI + "-hw_cmd"
+BROWSE_URI = SCXT_URI + "-browse"
+LISTING_URI = SCXT_URI + "-listing"
+LOAD_PATH_URI = SCXT_URI + "-load_path"
 
-LOAD_MODES = ("Add to part", "Replace part", "Replace group")
+_WAVE_EXTENSIONS = (".wav", ".flac", ".mp3", ".opus", ".aif", ".aiff")
 
 
-@dataclass(frozen=True)
-class BrowserEntry:
-    name: str
-    is_folder: bool
-    is_up: bool
+def is_wave(name: str) -> bool:
+    return name.lower().endswith(_WAVE_EXTENSIONS)
 
 
 @dataclass(frozen=True)
-class BrowserView:
-    load_mode: int
-    groups: int
+class ListingChunk:
+    index: int
+    total: int
     folder: str
-    cursor: int
-    count: int
-    top: int
-    entries: tuple[BrowserEntry, ...]
+    entries: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Listing:
+    folder: str
+    folders: tuple[str, ...]
+    files: tuple[str, ...]
 
 
 @dataclass(frozen=True)
 class ScxtData(PluginExtraData):
     names: tuple[str, ...] = ()
-    view: BrowserView | None = None
+    chunk: ListingChunk | None = None
+    pending: tuple[ListingChunk, ...] = ()
+    listing: Listing | None = None
+    # completed listings; the same folder listed twice still counts as a new answer
+    listings: int = 0
 
     def merged_with(self, prior: PluginExtraData | None) -> PluginExtraData:
-        if not isinstance(prior, ScxtData):
-            return self
-        return ScxtData(names=self.names or prior.names, view=self.view or prior.view)
+        base = prior if isinstance(prior, ScxtData) else ScxtData()
+        chunk = self.chunk
+        if chunk is None:
+            return replace(base, names=self.names)
+        have = base.pending
+        if chunk.index == 1:
+            have = ()
+        elif not have or (have[-1].index, have[-1].total, have[-1].folder) != (chunk.index - 1, chunk.total, chunk.folder):
+            return replace(base, pending=())
+        have = (*have, chunk)
+        if len(have) < chunk.total:
+            return replace(base, pending=have)
+        entries = [e for c in have for e in c.entries]
+        listing = Listing(
+            folder=chunk.folder,
+            folders=tuple(e[1:] for e in entries if e.startswith("D")),
+            files=tuple(e[1:] for e in entries if e.startswith("F")),
+        )
+        return replace(base, pending=(), listing=listing, listings=base.listings + 1)
 
 
 def _unquote(value: str) -> str:
@@ -67,34 +89,23 @@ def _unquote(value: str) -> str:
     return text
 
 
-def _entry(raw: str) -> BrowserEntry:
-    if raw.startswith("U"):
-        return BrowserEntry(name="..", is_folder=True, is_up=True)
-    return BrowserEntry(name=raw[1:], is_folder=raw.startswith("D"), is_up=False)
-
-
-def parse_view(value: str) -> BrowserView | None:
+def parse_chunk(value: str) -> ListingChunk | None:
+    """One piece of a folder listing: "<n>/<total>|<folder>|<D or F><name>|..."."""
     parts = _unquote(value).split("|")
-    if len(parts) < 6:
+    if len(parts) < 2:
         return None
+    index, _, total = parts[0].partition("/")
     try:
-        return BrowserView(
-            load_mode=int(parts[0]),
-            groups=int(parts[1]),
-            folder=parts[2],
-            cursor=int(parts[3]),
-            count=int(parts[4]),
-            top=int(parts[5]),
-            entries=tuple(_entry(p) for p in parts[6:] if p),
-        )
+        chunk = ListingChunk(index=int(index), total=int(total), folder=parts[1], entries=tuple(p for p in parts[2:] if p))
     except ValueError:
         return None
+    return chunk if 1 <= chunk.index <= chunk.total else None
 
 
 def patch_scxt(param_uri: str, value: str) -> ScxtData | None:
     if param_uri == MACRO_NAMES_URI:
         return ScxtData(names=tuple(n.strip() for n in _unquote(value).split("~")))
-    if param_uri == HW_VIEW_URI:
-        view = parse_view(value)
-        return ScxtData(view=view) if view is not None else None
+    if param_uri == LISTING_URI:
+        chunk = parse_chunk(value)
+        return ScxtData(chunk=chunk) if chunk is not None else None
     return None

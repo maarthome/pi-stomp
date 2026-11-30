@@ -95,7 +95,7 @@ def _patch_parameters(
     customization: PluginCustomization, plugin_info: dict | None, instance_id: str
 ) -> dict[Symbol, Parameter]:
     """The declared patch properties as parameters, at their defaults until the
-    plugin's patch_set values arrive."""
+    plugin's patch_set values arrive. They lead the plugin's list, ahead of its ports."""
     bundles = [str(b) for b in (plugin_info or {}).get("bundles") or []]
     parameters: dict[Symbol, Parameter] = {}
     for pp in customization.patch_params:
@@ -232,7 +232,7 @@ class Pedalboard:
                 n_int = None
 
             customization = self._customizer(plugin_uri, self.bundle, n_int)
-            parameters.update(_patch_parameters(customization, plugin_info, instance_id))
+            parameters = {**_patch_parameters(customization, plugin_info, instance_id), **parameters}
 
             inst = Plugin.Plugin(
                 instance_id,
@@ -355,7 +355,7 @@ class Pedalboard:
         # effect-N/effect.ttl. A protocol change (include the instance number
         # on the wire) would let us pass the bundle + number to the customizer.
         customization = self._customizer(uri)
-        parameters.update(_patch_parameters(customization, info, instance_id))
+        parameters = {**_patch_parameters(customization, info, instance_id), **parameters}
         inst = Plugin.Plugin(instance_id, parameters, info, category, uri=uri, customization=customization)
         inst.canvas_x = x
         inst.canvas_y = y

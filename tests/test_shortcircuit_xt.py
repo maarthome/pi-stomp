@@ -1,4 +1,4 @@
-"""Shortcircuit XT: macro names and the file browser view arrive as patch properties."""
+"""Shortcircuit XT: macro names and folder listings arrive as patch properties."""
 
 from dataclasses import replace
 
@@ -6,7 +6,9 @@ from common.parameter import Parameter
 from modalapi.plugin import Plugin
 from plugins.customization import lookup, patch_extra_data
 from plugins.shortcircuit_xt import SCXT_URI
-from plugins.shortcircuit_xt.data import HW_VIEW_URI, BrowserEntry, ScxtData, parse_view
+from modalapi.pedalboard import _patch_parameters
+from plugins.shortcircuit_xt.data import LISTING_URI, Listing, ScxtData, parse_chunk
+from plugins.shortcircuit_xt.window import KINDS, SELECT_SYMBOL, folder_items
 
 _NAMES_URI = SCXT_URI + "-macro_names"
 
@@ -38,33 +40,56 @@ def test_other_properties_ignored():
     assert patch_extra_data(SCXT_URI, SCXT_URI + "-names", "x") is None
 
 
-_VIEW = "1|2|/home/pistomp/.local/share|1|5|0|U..|DZ8 factory|FMDin TEST.scp|FPad.sfz|FKick.wav"
+
+def _chunk(index: int, total: int, entries: str) -> ScxtData:
+    data = patch_extra_data(SCXT_URI, LISTING_URI, f'"{index}/{total}|/samples|{entries}"')
+    assert isinstance(data, ScxtData)
+    return data
 
 
-def test_browser_view_parsed():
-    view = parse_view('"' + _VIEW + '"')
-    assert view is not None
-    assert (view.load_mode, view.groups, view.cursor, view.count, view.top) == (1, 2, 1, 5, 0)
-    assert view.folder == "/home/pistomp/.local/share"
-    assert view.entries[0] == BrowserEntry("..", True, True)
-    assert view.entries[1] == BrowserEntry("Z8 factory", True, False)
-    assert view.entries[2] == BrowserEntry("MDin TEST.scp", False, False)
+def test_listing_assembled_from_chunks():
+    first = _chunk(1, 2, "DPads|FMDin TEST.scp").merged_with(None)
+    assert isinstance(first, ScxtData) and first.listing is None
+    done = _chunk(2, 2, "FKick.wav").merged_with(first)
+    assert isinstance(done, ScxtData)
+    assert done.listing == Listing(folder="/samples", folders=("Pads",), files=("MDin TEST.scp", "Kick.wav"))
+    assert done.listings == 1
+    again = _chunk(1, 1, "DPads").merged_with(done)
+    assert isinstance(again, ScxtData) and again.listings == 2
 
 
-def test_malformed_view_ignored():
-    assert parse_view("1|2") is None
-    assert parse_view("x|2|/a|0|1|0|U..") is None
-    assert patch_extra_data(SCXT_URI, HW_VIEW_URI, "garbage") is None
+def test_chunk_out_of_order_starts_over():
+    first = _chunk(1, 3, "DPads").merged_with(None)
+    skipped = _chunk(3, 3, "FKick.wav").merged_with(first)
+    assert isinstance(skipped, ScxtData)
+    assert skipped.listing is None and skipped.pending == ()
 
 
-def test_names_and_view_keep_each_other():
+def test_names_survive_a_listing():
     names = patch_extra_data(SCXT_URI, _NAMES_URI, "Cutoff~Drive")
-    view = patch_extra_data(SCXT_URI, HW_VIEW_URI, _VIEW)
-    assert isinstance(names, ScxtData) and isinstance(view, ScxtData)
-    merged = view.merged_with(names)
+    assert names is not None
+    merged = _chunk(1, 1, "DPads").merged_with(names.merged_with(None))
     assert isinstance(merged, ScxtData)
-    assert merged.names == ("Cutoff", "Drive")
-    assert merged.view == view.view
-    again = names.merged_with(merged)
-    assert isinstance(again, ScxtData)
-    assert again.view == view.view and again.names == ("Cutoff", "Drive")
+    assert merged.names == ("Cutoff", "Drive") and merged.listing is not None
+
+
+def test_malformed_chunk_ignored():
+    assert parse_chunk("x/2|/a|DPads") is None
+    assert parse_chunk("3/2|/a|DPads") is None
+    assert patch_extra_data(SCXT_URI, LISTING_URI, "garbage") is None
+
+
+def test_folder_rows_filter_by_kind():
+    listing = Listing(folder="/samples/brass", folders=("Z8",), files=("Horn.sfz", "Horn.wav", "Mix.scp"))
+    parts = folder_items(listing, wave=False)
+    assert parts[0] == (".. (up)", "/samples", True)
+    assert parts[1] == ("/Z8", "/samples/brass/Z8", True)
+    assert [r[0] for r in parts[2:]] == ["Horn.sfz", "Mix.scp"]
+    assert [r[0] for r in folder_items(listing, wave=True)[2:]] == ["Horn.wav"]
+
+
+def test_select_part_offers_part_and_wave():
+    params = _patch_parameters(lookup(SCXT_URI), {}, "scxt")
+    assert list(params) == [SELECT_SYMBOL]
+    assert [v["label"] for v in params[SELECT_SYMBOL].enum_values] == list(KINDS)
+    assert params[SELECT_SYMBOL].value == 0.0
