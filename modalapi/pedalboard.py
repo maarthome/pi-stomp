@@ -23,10 +23,10 @@ import urllib.parse
 from typing import Optional
 
 
-from common.parameter import BYPASS_SYMBOL, TTL_INTEGER, MidiCC, Parameter, PortInfo, Symbol, json_default
+from common.parameter import BYPASS_SYMBOL, TTL_ENUMERATION, TTL_INTEGER, MidiCC, Parameter, PortInfo, Symbol, json_default
 import modalapi.plugin as Plugin
 from modalapi.connections import Connection, build_connection
-from modalapi.plugin_customization import Customizer, default_customizer
+from modalapi.plugin_customization import Customizer, PluginCustomization, default_customizer
 
 
 # mod-ui addresses pedalboard-level transport controls through a pseudo-instance
@@ -89,6 +89,24 @@ def _control_inputs(plugin_info: dict | None) -> list[PortInfo] | None:
         return (plugin_info or {})["ports"]["control"]["input"]
     except (KeyError, TypeError):
         return None
+
+
+def _patch_parameters(
+    customization: PluginCustomization, plugin_info: dict | None, instance_id: str
+) -> dict[Symbol, Parameter]:
+    """The declared patch properties as parameters, at their defaults until the
+    plugin's patch_set values arrive."""
+    bundles = [str(b) for b in (plugin_info or {}).get("bundles") or []]
+    parameters: dict[Symbol, Parameter] = {}
+    for pp in customization.patch_params:
+        info = PortInfo(symbol=pp.symbol, name=pp.label, ranges={"minimum": 0.0, "maximum": 1.0, "default": pp.default})
+        if pp.enum_fn is not None:
+            scale_points = pp.enum_fn(bundles)
+            if scale_points:
+                info["properties"] = [TTL_ENUMERATION]
+                info["scalePoints"] = scale_points
+        parameters[pp.symbol] = Parameter(info, pp.default, None, instance_id, patch_uri=pp.uri)
+    return parameters
 
 
 class Pedalboard:
@@ -213,13 +231,16 @@ class Pedalboard:
             if n_int is not None and n_int < 0:
                 n_int = None
 
+            customization = self._customizer(plugin_uri, self.bundle, n_int)
+            parameters.update(_patch_parameters(customization, plugin_info, instance_id))
+
             inst = Plugin.Plugin(
                 instance_id,
                 parameters,
                 plugin_info,
                 category,
                 uri=plugin_uri,
-                customization=self._customizer(plugin_uri, self.bundle, n_int),
+                customization=customization,
                 instance_number=n_int,
             )
             inst.canvas_x = float(pb_plugin.get("x", 0.0))
@@ -242,7 +263,7 @@ class Pedalboard:
         # Capture snapshot of all parameter values for Reset
         for plugin in self.plugins:
             plugin.pedalboard_snapshot = {
-                sym: float(p.value) for sym, p in plugin.parameters.items()
+                sym: float(p.value) for sym, p in plugin.parameters.items() if p.patch_uri is None
             }
 
         self.transport_plugin = self._build_transport_plugin(info.get("timeInfo"))
@@ -333,7 +354,9 @@ class Pedalboard:
         # doesn't include the numeric `pedal:instanceNumber`, so we can't address
         # effect-N/effect.ttl. A protocol change (include the instance number
         # on the wire) would let us pass the bundle + number to the customizer.
-        inst = Plugin.Plugin(instance_id, parameters, info, category, uri=uri, customization=self._customizer(uri))
+        customization = self._customizer(uri)
+        parameters.update(_patch_parameters(customization, info, instance_id))
+        inst = Plugin.Plugin(instance_id, parameters, info, category, uri=uri, customization=customization)
         inst.canvas_x = x
         inst.canvas_y = y
         return inst

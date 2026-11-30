@@ -26,6 +26,7 @@ import logging
 import os
 import shutil
 import time
+import urllib.parse
 import pistomp.httpclient as req
 from pistomp.httpclient import Response
 import subprocess
@@ -936,6 +937,7 @@ class Modhandler(Handler):
     def _apply_patch(plugin: Plugin, param_uri: str, value: str) -> bool:
         """Refresh one plugin's extra_data. False if nothing owns this property
         or the value is unchanged."""
+        plugin.apply_patch_value(param_uri, value)
         extra = patch_extra_data(plugin.uri, param_uri, value)
         if extra is None or extra == plugin.customization.extra_data:
             return False
@@ -1311,6 +1313,8 @@ class Modhandler(Handler):
     def _publish_plugin_param(self, param: Parameter) -> bool:
         if self._is_pedalboard_loading or param.instance_id is None:
             return False
+        if param.patch_uri is not None:
+            return self.ws_bridge.send_patch_param(param.instance_id, param.patch_uri, param.value)
         return self.ws_bridge.send_parameter(param.instance_id, param.symbol, param.value)
 
     def _rebind_pedalboard(self) -> None:
@@ -1490,6 +1494,20 @@ class Modhandler(Handler):
     #
     # Parameter Stuff
     #
+    def plugin_user_presets(self, plugin: Plugin) -> list[tuple[str, str]]:
+        if plugin.uri is None:
+            return []
+        resp = self._rest_get(self.root_uri + "effect/get_non_cached?uri=" + urllib.parse.quote(plugin.uri))
+        if resp is None or resp.status_code != 200:
+            return []
+        presets = json.loads(resp.text).get("presets") or []
+        return [(str(p["label"]), str(p["uri"])) for p in presets if p.get("path")]
+
+    def load_plugin_preset(self, plugin: Plugin, preset_uri: str) -> bool:
+        url = f"{self.root_uri}effect/preset/load/graph/{plugin.instance_id}?uri={urllib.parse.quote(preset_uri)}"
+        resp = self._rest_get(url)
+        return resp is not None and resp.status_code == 200
+
     def parameter_ui_value_commit(self, param: Parameter, value: float) -> None:
         param.commit(value, self._ui_sink_for(param))
 

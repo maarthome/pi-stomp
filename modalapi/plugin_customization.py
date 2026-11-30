@@ -25,12 +25,13 @@ from typing import TYPE_CHECKING, Protocol, TypeVar
 
 from common.color import RectBorder
 from common.param_roles import ParamRole
-from common.parameter import Symbol
+from common.parameter import ScalePoint, Symbol
 
 if TYPE_CHECKING:
     from common.parameter import Parameter
     from modalapi.plugin import Plugin
     from plugins.base import PluginPanel
+    from plugins.parameter_window import ParameterWindow
 
 
 @dataclass(frozen=True)
@@ -62,8 +63,26 @@ class PinnedParam:
 
 
 @dataclass(frozen=True)
+class PatchParam:
+    """An LV2 patch property shown as an editable parameter, for plugins (JUCE
+    ones) that expose their controls as properties instead of control ports.
+
+    ``enum_fn`` turns the plugin's bundle folders into scale points, making the
+    parameter an enumeration.
+    """
+
+    symbol: Symbol
+    uri: str
+    label: str
+    default: float = 0.0
+    enum_fn: Callable[[list[str]], list[ScalePoint]] | None = field(default=None, compare=False, hash=False)
+
+
+@dataclass(frozen=True)
 class PluginCustomization:
     panel_cls: type[PluginPanel] | None = None
+    window_cls: type[ParameterWindow] | None = None
+    patch_params: tuple[PatchParam, ...] = ()
     display_name: str | None = None
     display_name_fn: Callable[[Plugin], str | None] | None = field(default=None, compare=False, hash=False)
     subtitle_fn: Callable[[Plugin], str | None] | None = field(default=None, compare=False, hash=False)

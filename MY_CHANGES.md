@@ -2,7 +2,7 @@
 
 Fork: `maarthome/pi-stomp` of `TreeFallSound/pi-stomp`. The pi-Stomp itself has no git checkout; the source is
 copied from the dev Pi with `./deploy.sh`. Companion repo: `maarthome/surge` (see its `MY_ADAPTIONS.md`), which
-adds 48 real LV2 control ports to Surge XT for this display.
+exposes Surge XT's controls as LV2 patch properties, which this display edits directly.
 
 ## 1. What is changed
 
@@ -15,6 +15,10 @@ adds 48 real LV2 control ports to Surge XT for this display.
 | Test | `tests/v3/test_tweak2_back.py` | Tweak 2 press closes the open parameter window. |
 | Shortcircuit XT macro names | `plugins/shortcircuit_xt/__init__.py`, `PluginCustomization.param_label_fn` (`modalapi/plugin_customization.py`), `Plugin.param_label` (`modalapi/plugin.py`), `plugins/parameter_window.py`, `pistomp/lcd320x240.py` | Shortcircuit XT (`maarthome/shortcircuit-xt`) reports its 16 macro names as the patch property `#lv2-macro_names`. The parameter window, knob labels and footswitch labels show those names (e.g. "Cutoff") for the macro ports `p0`–`p15` instead of "Macro 1"; a macro without its own name keeps the port name. The name follows a rename in the panel live. Needs the Shortcircuit XT build from 27 Nov or later (`macro_names` made writable, so mod-ui caches it and replays it when pi-Stomp connects). |
 | Test | `tests/test_shortcircuit_xt.py` | Macro labels before and after the names arrive. |
+| Patch properties as parameters | `PatchParam` and `PluginCustomization.patch_params` (`modalapi/plugin_customization.py`), `Parameter.patch_uri` (`common/parameter.py`), `_patch_parameters` (`modalapi/pedalboard.py`), `Plugin.apply_patch_value` (`modalapi/plugin.py`), `send_patch_param` (`modalapi/websocket_bridge.py`), `_apply_patch` / `_publish_plugin_param` (`modalapi/modhandler.py`) | A plugin can declare LV2 patch properties (not control ports) as editable parameters. Values come from mod-ui's `patch_set` messages, edits go back as `patch_set`, and they are left out of Reset. Surge XT (JUCE) needs this: it has no control ports. |
+| Surge XT screen | `plugins/surge_xt/__init__.py`, `PluginCustomization.window_cls`, `pistomp/lcd320x240.py` | Top row = patch: press Tweak 1 / NAV to open a menu (My presets, factory categories, 3rd party > author > patch); the other 48 rows follow in playing order and always show the loaded patch's values. Needs `surge-patches.json` in the `Surge XT.lv2` bundle (written by `build-lv2-pi.sh`). |
+| Plugin presets | `Handler.plugin_user_presets` / `load_plugin_preset` (`pistomp/handler.py`, `modalapi/modhandler.py`) | Lists a plugin's saved mod-ui presets and loads one through mod-ui's REST API. Used by the Surge "My presets" menu. |
+| Test | `tests/test_surge_xt.py` | Row order, `patch_set` reconcile, junk ignored, patch enum, menu tree. |
 
 Background: a plugin's parameter list is built only from its LV2 control input ports that are also stored in the
 saved pedalboard. Pinned parameters (`pinned_params`) are drawn as arc rings, the rest as a scrolling list of
@@ -38,6 +42,11 @@ git remote add upstream https://github.com/TreeFallSound/pi-stomp.git
 ```
 ssh pistomp@pistomp.local "journalctl -u mod-ala-pi-stomp -f"
 ```
+
+### Change the Surge XT parameter list or order
+
+Edit `_KNOBS` in `plugins/surge_xt/__init__.py` (storage id, label, default; the order is the display order), then
+`./deploy.sh`. No re-adding of the plugin and no pedalboard re-save are needed; the list is built from this table.
 
 ### Choose rings or sliders for a plugin
 

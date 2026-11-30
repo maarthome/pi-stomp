@@ -665,8 +665,9 @@ class Lcd:
             else:
                 from plugins.parameter_window import ParameterWindow
 
+                window_cls = plugin.customization.window_cls or ParameterWindow
                 badge_fn = functools.partial(self._badge_letter, plugin)
-                panel = ParameterWindow(
+                panel = window_cls(
                     plugin=plugin,
                     handler=self.handler,
                     on_dismiss=self.handler.hide_fullscreen_panel,

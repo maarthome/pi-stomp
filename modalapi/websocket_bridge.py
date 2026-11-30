@@ -331,6 +331,14 @@ class AsyncWebSocketBridge:
         self._worker.notify()
         return True
 
+    def send_patch_param(self, instance_id: str, uri: str, value: float) -> bool:
+        """Queue a float patch-property update. Returns False if there is no connection to send it over."""
+        if not self.connected:
+            return False
+        self.command_queue.put_nowait(f"patch_set /graph/{instance_id} {uri} f {value}")
+        self._worker.notify()
+        return True
+
     def get_received_messages(self) -> list:
         """Drain all pending inbound messages (non-blocking). Called from main thread."""
         messages = []

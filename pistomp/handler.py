@@ -119,6 +119,14 @@ class Handler(InputSink):
         """Commit a plugin-panel or NAV edit through its UI transport."""
         raise NotImplementedError()
 
+    def plugin_user_presets(self, plugin: "Plugin") -> list[tuple[str, str]]:
+        """(label, uri) of the presets the user saved for this plugin in mod-ui."""
+        raise NotImplementedError()
+
+    def load_plugin_preset(self, plugin: "Plugin", preset_uri: str) -> bool:
+        """Load a saved plugin preset through mod-ui."""
+        raise NotImplementedError()
+
     def toggle_plugin_bypass(self, plugin: "Plugin") -> None:
         """Flip a plugin's bypass the one way the whole UI flips it: through the
         footswitch press path when the plugin has one (so mod-host's echo

@@ -127,6 +127,7 @@ class Parameter:
         binding: str | None,
         instance_id: str | None = None,
         binding_range: tuple[float, float] | None = None,
+        patch_uri: str | None = None,
     ):
         symbol = plugin_info.get("symbol")
         if not symbol:
@@ -157,6 +158,9 @@ class Parameter:
         self._confirmed: float = float(value)
         self.binding: str | None = binding
         self.instance_id: str | None = instance_id.lstrip("/") if instance_id else instance_id
+        # Set for an LV2 patch property rather than a control port: it travels as
+        # patch_set, never param_set or MIDI CC.
+        self.patch_uri: str | None = patch_uri
         self.type = Type.DEFAULT
         self.enum_values: list[ScalePoint] = []
         # Logarithmic taper is independent of the discrete type: an integer

@@ -145,6 +145,21 @@ class Plugin:
         if param is not None:
             param.reconcile(value)
 
+    def apply_patch_value(self, uri: str, raw: str) -> bool:
+        """Reconcile the patch-property parameter behind *uri* to the plugin's
+        value. False if no parameter owns it or the value is not a number."""
+        if not self.customization.patch_params:
+            return False
+        param = next((p for p in self.parameters.values() if p.patch_uri == uri), None)
+        if param is None:
+            return False
+        try:
+            value = float(raw)
+        except ValueError:
+            return False
+        param.reconcile(value)
+        return True
+
     def set_bypass(self, bypass: bool) -> None:
         self.set_param_value(BYPASS_SYMBOL, 1.0 if bypass else 0.0)
 
