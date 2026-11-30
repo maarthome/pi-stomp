@@ -23,12 +23,14 @@ asks it for listings and paths to load, and filters the files by the kind chosen
 from __future__ import annotations
 
 import posixpath
+import time
 
 from common.parameter import Parameter, ScalePoint, Symbol
 from modalapi.plugin import Plugin
 from modalapi.plugin_customization import PatchParam, extra_data_as
 from plugins.customization import PluginCustomization, register
 from plugins.parameter_window import ParameterWindow
+from uilib.dialog import MessageDialog
 from plugins.shortcircuit_xt.data import (
     BROWSE_URI,
     LOAD_MODE_URI,
@@ -43,6 +45,7 @@ from plugins.shortcircuit_xt.data import (
 SELECT_SYMBOL = Symbol("select_part")
 KINDS = ("Part", "Wave")
 LOAD_MODES = ("Add", "Replace")
+_LOADING_SECONDS = 2.5
 _UP = ".. (up)"
 _MACRO_COUNT = 16
 
@@ -80,6 +83,7 @@ class ScxtWindow(ParameterWindow):
 
     plugin: Plugin
     _awaiting: int | None = None
+    _loading: tuple[MessageDialog, float] | None = None
 
     def edit_symbol(self, symbol: Symbol, rotations: int, multiplier: float = 1.0) -> bool:
         if symbol == SELECT_SYMBOL:
@@ -113,6 +117,7 @@ class ScxtWindow(ParameterWindow):
 
     def tick(self) -> None:
         super().tick()
+        self._close_loading()
         if self._awaiting is None:
             return
         data = extra_data_as(self.plugin, ScxtData)
@@ -146,6 +151,26 @@ class ScxtWindow(ParameterWindow):
         bridge = self.handler.ws_bridge
         bridge.send_patch_param(self.plugin.instance_id, LOAD_MODE_URI, float(mode))
         bridge.send_patch_string(self.plugin.instance_id, LOAD_PATH_URI, path)
+        self._show_loading(posixpath.basename(path))
+
+    def _show_loading(self, name: str) -> None:
+        lcd = self.handler.lcd
+        if lcd is None:
+            return
+        dialog = MessageDialog(lcd.pstack, f"Loading {name}...", title="Please wait", dismissable=False)
+        lcd.pstack.push_panel(dialog)
+        self._loading = (dialog, time.monotonic() + _LOADING_SECONDS)
+
+    def _close_loading(self) -> None:
+        lcd = self.handler.lcd
+        if self._loading is None or lcd is None:
+            return
+        dialog, deadline = self._loading
+        if time.monotonic() < deadline:
+            return
+        self._loading = None
+        if dialog in lcd.pstack.stack:
+            lcd.pstack.pop_panel(dialog)
 
 
 register(
