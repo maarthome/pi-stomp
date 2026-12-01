@@ -6,7 +6,7 @@ from modalapi.layout import (
     insert_dummies,
     longest_path_layers,
 )
-from modalapi.connections import Connection, Endpoint, EndpointKind
+from modalapi.connections import Connection, Endpoint, EndpointKind, build_connection
 
 
 def _ep(kind: EndpointKind, id_: str, port_idx: int = 0) -> Endpoint:
@@ -170,3 +170,12 @@ def test_grid_is_rectangular_with_none_holes() -> None:
     # Every cell is either a plugin or None
     flattened = [n for c in layout.cols for n in c]
     assert all(n is None or n.kind == "plugin" for n in flattened)
+
+
+def test_unconnected_plugin_gets_its_own_first_column() -> None:
+    conns = [
+        build_connection("/b/pb/lv2/out_l", "/b/pb/stereo/inL", "/b/pb", {}),
+        build_connection("/b/pb/stereo/outL", "/b/pb/playback_1", "/b/pb", {}),
+    ]
+    layout = build_layout_compress(["mididi", "lv2", "stereo"], conns)
+    assert [[n.id for n in col if n] for col in layout.cols] == [["mididi"], ["lv2"], ["stereo"]]
