@@ -52,12 +52,17 @@ class Endpoint:
     id: str
     port_symbol: str
     port_idx: int
+    midi: bool = False
 
 
 @dataclass(frozen=True)
 class Connection:
     src: Endpoint
     dst: Endpoint
+
+    @property
+    def midi(self) -> bool:
+        return self.src.midi or self.dst.midi
 
 
 def split_port_uri(port_uri: str, bundlepath: str) -> tuple[str, str]:
@@ -115,6 +120,20 @@ def resolve_port_idx(
     return 0
 
 
+def is_midi_port(kind: EndpointKind, port_symbol: str, is_input: bool, plugin_info: Optional[dict]) -> bool:
+    if kind is EndpointKind.HW:
+        return True
+    if kind is not EndpointKind.PLUGIN:
+        return False
+    if plugin_info is None:
+        return False
+    try:
+        ports = plugin_info["ports"]["midi"]["input" if is_input else "output"]
+    except (KeyError, TypeError):
+        return False
+    return any(p.get("symbol") == port_symbol for p in ports)
+
+
 def build_connection(
     tail_uri: str,
     head_uri: str,
@@ -131,12 +150,14 @@ def build_connection(
         id=src_id,
         port_symbol=src_sym,
         port_idx=resolve_port_idx(src_kind, src_id, src_sym, False, instance_to_info.get(src_id)),
+        midi=is_midi_port(src_kind, src_sym, False, instance_to_info.get(src_id)),
     )
     dst = Endpoint(
         kind=dst_kind,
         id=dst_id,
         port_symbol=dst_sym,
         port_idx=resolve_port_idx(dst_kind, dst_id, dst_sym, True, instance_to_info.get(dst_id)),
+        midi=is_midi_port(dst_kind, dst_sym, True, instance_to_info.get(dst_id)),
     )
     return Connection(src=src, dst=dst)
 

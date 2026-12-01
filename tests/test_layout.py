@@ -179,3 +179,13 @@ def test_unconnected_plugin_gets_its_own_first_column() -> None:
     ]
     layout = build_layout_compress(["mididi", "lv2", "stereo"], conns)
     assert [[n.id for n in col if n] for col in layout.cols] == [["mididi"], ["lv2"], ["stereo"]]
+
+
+def test_midi_link_between_plugins_is_marked() -> None:
+    info = {"Seq": {"ports": {"midi": {"output": [{"symbol": "midi_out"}], "input": []}}}, "Synth": {"ports": {"midi": {"input": [{"symbol": "events_in"}], "output": []}}}}
+    conns = [
+        build_connection("/b/pb/Seq/midi_out", "/b/pb/Synth/events_in", "/b/pb", info),
+        build_connection("/b/pb/Synth/out_l", "/b/pb/playback_1", "/b/pb", info),
+    ]
+    layout = build_layout_compress(["Seq", "Synth"], conns)
+    assert [(e.src.id, e.dst.id, e.midi) for e in layout.edges] == [("Seq", "Synth", True)]

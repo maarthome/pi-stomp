@@ -53,6 +53,8 @@ DEFAULT_WIRE_COLORS: tuple[tuple[int, int, int], tuple[int, int, int]] = (
     (200, 130, 50),  # port 1 — muted gold
 )
 
+MIDI_WIRE_COLOR: tuple[int, int, int] = (150, 200, 80)  # plugin-to-plugin MIDI — green
+
 TileFactory = Callable[[LayoutNode, Box, Widget], Widget]
 """(node, box, parent) -> Widget. The factory MUST construct the tile with
 `parent` already wired (e.g. pass `parent=parent` to TextWidget). Attaching
@@ -223,6 +225,11 @@ class GridPanel(ContainerWidget):
         lane_x = self.gutter_lane_x(src.layer, lane_idx, single_lane=src.layer in single_lane_gutters)
         return src_xy, dst_xy, lane_x
 
+    def _wire_color(self, edge: LayoutEdge) -> tuple[int, int, int]:
+        if edge.midi:
+            return MIDI_WIRE_COLOR
+        return self.wire_colors[self._clamp_port(edge.src_port)]
+
     def _draw_vertical_edge(self, ctx, edge: LayoutEdge) -> None:
         """Serpentine neighbour (same column): draw a direct vertical line at
         the column's horizontal centre."""
@@ -233,7 +240,7 @@ class GridPanel(ContainerWidget):
         _, dy = self.cell_xy(edge.dst.layer, edge.dst.row)
         sy += TILE_H // 2
         dy += TILE_H // 2
-        ctx.draw_line([(cx, sy), (cx, dy)], fill=self.wire_colors[port], width=1)
+        ctx.draw_line([(cx, sy), (cx, dy)], fill=self._wire_color(edge), width=1)
 
     def _draw(self, ctx) -> None:
         """Draw the routing wires under any child tiles. Manhattan routing:
@@ -253,7 +260,7 @@ class GridPanel(ContainerWidget):
                 self._draw_vertical_edge(ctx, edge)
                 continue
             (sx, sy), (dx, dy), lane_x = self._edge_endpoints(edge, single_lane_gutters)
-            color = self.wire_colors[self._clamp_port(edge.src_port)]
+            color = self._wire_color(edge)
             ctx.draw_line([(sx, sy), (lane_x, sy)], fill=color, width=1)
             ctx.draw_line([(lane_x, sy), (lane_x, dy)], fill=color, width=1)
             ctx.draw_line([(lane_x, dy), (dx, dy)], fill=color, width=1)

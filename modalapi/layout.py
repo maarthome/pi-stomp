@@ -70,6 +70,7 @@ class LayoutEdge:
     dst: LayoutNode
     src_port: int  # 0 or 1 — drives colour and lane
     dst_port: int  # 0 or 1 — drives y attachment on dst
+    midi: bool = False
 
 
 @dataclass
@@ -185,7 +186,7 @@ def insert_dummies(
             # but be defensive.
             continue
         if span == 1:
-            edges.append(LayoutEdge(src_node, dst_node, c.src.port_idx, c.dst.port_idx))
+            edges.append(LayoutEdge(src_node, dst_node, c.src.port_idx, c.dst.port_idx, c.midi))
             continue
         # Insert dummies in each intermediate layer
         prev = src_node
@@ -198,9 +199,9 @@ def insert_dummies(
                 carried_src_port=c.src.port_idx,
             )
             out_nodes[d.id] = d
-            edges.append(LayoutEdge(prev, d, c.src.port_idx, c.src.port_idx))
+            edges.append(LayoutEdge(prev, d, c.src.port_idx, c.src.port_idx, c.midi))
             prev = d
-        edges.append(LayoutEdge(prev, dst_node, c.src.port_idx, c.dst.port_idx))
+        edges.append(LayoutEdge(prev, dst_node, c.src.port_idx, c.dst.port_idx, c.midi))
     return out_nodes, edges
 
 
@@ -419,9 +420,9 @@ def _route_dp_edges(layout: Layout) -> None:
             row = min(gaps, key=lambda r: (abs(r - ideal), abs(r - prev_row))) if gaps else ideal
             dummy_n += 1
             d = LayoutNode(id=f"__dpdummy_{dummy_n}", kind="dummy", layer=c, row=row, carried_src_port=e.src_port)
-            routed.append(LayoutEdge(prev, d, e.src_port, e.src_port))
+            routed.append(LayoutEdge(prev, d, e.src_port, e.src_port, e.midi))
             prev, prev_row = d, row
-        routed.append(LayoutEdge(prev, e.dst, e.src_port, e.dst_port))
+        routed.append(LayoutEdge(prev, e.dst, e.src_port, e.dst_port, e.midi))
     layout.edges = routed
 
 
@@ -563,7 +564,7 @@ def _build_from_cuts(
         if key in seen:
             continue
         seen.add(key)
-        edges.append(LayoutEdge(src, dst, c.src.port_idx, c.dst.port_idx))
+        edges.append(LayoutEdge(src, dst, c.src.port_idx, c.dst.port_idx, c.midi))
 
     layout = Layout(cols=cols, edges=edges)
     _route_dp_edges(layout)  # split multi-column edges through gap cells
