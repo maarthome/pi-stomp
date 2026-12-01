@@ -22,10 +22,26 @@ from __future__ import annotations
 from pistomp.controller import ControlType
 from pistomp.input.event import ControllerEvent, SwitchEvent, SwitchEventKind
 from plugins.base import _BACK_TWEAK_ID
+from uilib.box import Box
 from uilib.menu import Menu, MenuItem
+from uilib.rich_text import RichTextWidget
+from uilib.text import TextWidget
 
 
 class BackMenu(Menu):
+    """`highlight` is the label of one row drawn black on white."""
+
+    def __init__(self, *args, highlight: str | None = None, **kwargs) -> None:
+        self._highlight = highlight
+        super().__init__(*args, **kwargs)
+
+    def _make_row_widget(self, item: MenuItem, b: Box) -> TextWidget | RichTextWidget:
+        w = super()._make_row_widget(item, b)
+        if self._highlight is not None and item[0] == self._highlight:
+            w.fgnd_color = (0, 0, 0)
+            w.bkgnd_color = (255, 255, 255)
+        return w
+
     def on_event(self, event: ControllerEvent) -> bool:
         if (
             isinstance(event, SwitchEvent)
@@ -38,7 +54,9 @@ class BackMenu(Menu):
         return super().on_event(event)
 
 
-def push_menu(lcd, items: list[MenuItem], title: str, default_item: str | None = None) -> None:
+def push_menu(
+    lcd, items: list[MenuItem], title: str, default_item: str | None = None, highlight: str | None = None
+) -> None:
     lcd.pstack.push_panel(
         BackMenu(
             title=title,
@@ -49,5 +67,6 @@ def push_menu(lcd, items: list[MenuItem], title: str, default_item: str | None =
             max_height=200,
             auto_dismiss=True,
             action=lambda _event, item: item[1](item[2]),
+            highlight=highlight,
         )
     )

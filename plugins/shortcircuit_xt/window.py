@@ -49,6 +49,7 @@ KINDS = ("Part", "Wave")
 LOAD_MODES = ("Add", "Replace")
 _LOADING_SECONDS = 2.5
 _UP = ".. (up)"
+_HOME = "ShortCircuit-XT"
 _MACRO_COUNT = 16
 
 
@@ -74,7 +75,10 @@ def _kind_points(_bundles: list[str]) -> list[ScalePoint]:
 
 def folder_items(listing: Listing, wave: bool) -> list[tuple[str, str, bool]]:
     """(label, path, is_folder) rows of a listing, files filtered by kind."""
-    rows: list[tuple[str, str, bool]] = [(_UP, posixpath.dirname(listing.folder.rstrip("/")) or "/", True)]
+    rows: list[tuple[str, str, bool]] = [
+        (_HOME, "", True),
+        (_UP, posixpath.dirname(listing.folder.rstrip("/")) or "/", True),
+    ]
     rows += [("/" + name, posixpath.join(listing.folder, name), True) for name in listing.folders]
     rows += [(name, posixpath.join(listing.folder, name), False) for name in listing.files if is_wave(name) == wave]
     return rows
@@ -103,11 +107,14 @@ class ScxtWindow(ParameterWindow):
         self._menu(items, "Select part", default_item=KINDS[current])
         return True
 
-    def _menu(self, items: list[MenuItem], title: str, default_item: str | None = None) -> None:
+    def _menu(
+        self, items: list[MenuItem], title: str, default_item: str | None = None, highlight: str | None = None
+    ) -> None:
         lcd = self.handler.lcd
         if lcd is None:
             return
         menu = BackMenu(
+            highlight=highlight,
             title=title,
             items=items,
             auto_destroy=True,
@@ -155,7 +162,7 @@ class ScxtWindow(ParameterWindow):
             for label, path, is_folder in folder_items(listing, wave)
         ]
         title = posixpath.basename(listing.folder.rstrip("/")) or listing.folder
-        self._menu(items, f"{KINDS[1 if wave else 0]}: {title}")
+        self._menu(items, f"{KINDS[1 if wave else 0]}: {title}", highlight=_HOME)
 
     def _load(self, path: str) -> None:
         items: list[MenuItem] = [(label, self._load_with, (path, i)) for i, label in enumerate(LOAD_MODES)]

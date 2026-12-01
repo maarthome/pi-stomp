@@ -82,10 +82,11 @@ def test_malformed_chunk_ignored():
 def test_folder_rows_filter_by_kind():
     listing = Listing(folder="/samples/brass", folders=("Z8",), files=("Horn.sfz", "Horn.wav", "Mix.scp"))
     parts = folder_items(listing, wave=False)
-    assert parts[0] == (".. (up)", "/samples", True)
-    assert parts[1] == ("/Z8", "/samples/brass/Z8", True)
-    assert [r[0] for r in parts[2:]] == ["Horn.sfz", "Mix.scp"]
-    assert [r[0] for r in folder_items(listing, wave=True)[2:]] == ["Horn.wav"]
+    assert parts[0] == ("ShortCircuit-XT", "", True)
+    assert parts[1] == (".. (up)", "/samples", True)
+    assert parts[2] == ("/Z8", "/samples/brass/Z8", True)
+    assert [r[0] for r in parts[3:]] == ["Horn.sfz", "Mix.scp"]
+    assert [r[0] for r in folder_items(listing, wave=True)[3:]] == ["Horn.wav"]
 
 
 def test_select_part_offers_part_and_wave():
