@@ -31,7 +31,9 @@ from modalapi.plugin_customization import PatchParam, extra_data_as
 from plugins.back_menu import BackMenu
 from plugins.customization import PluginCustomization, register
 from plugins.parameter_window import ParameterWindow
+from uilib.config import Config
 from uilib.dialog import MessageDialog
+from uilib.misc import get_text_size
 from uilib.menu import MenuItem
 from plugins.shortcircuit_xt.data import (
     BROWSE_URI,
@@ -82,6 +84,13 @@ def folder_items(listing: Listing, wave: bool) -> list[tuple[str, str, bool]]:
     rows += [("/" + name, posixpath.join(listing.folder, name), True) for name in listing.folders]
     rows += [(name, posixpath.join(listing.folder, name), False) for name in listing.files if is_wave(name) == wave]
     return rows
+
+
+def _fit_path(path: str, width: int = 220) -> str:
+    font = Config().get_font("default")
+    while len(path) > 4 and get_text_size(path, font)[0] > width:
+        path = "\u2026" + path[2:]
+    return path
 
 
 class ScxtWindow(ParameterWindow):
@@ -161,8 +170,7 @@ class ScxtWindow(ParameterWindow):
             (label, self._browse if is_folder else self._load, path)
             for label, path, is_folder in folder_items(listing, wave)
         ]
-        title = posixpath.basename(listing.folder.rstrip("/")) or listing.folder
-        self._menu(items, f"{KINDS[1 if wave else 0]}: {title}", highlight=_HOME)
+        self._menu(items, _fit_path(listing.folder), highlight=_HOME)
 
     def _load(self, path: str) -> None:
         items: list[MenuItem] = [(label, self._load_with, (path, i)) for i, label in enumerate(LOAD_MODES)]
