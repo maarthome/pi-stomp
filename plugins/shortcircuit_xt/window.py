@@ -206,6 +206,7 @@ class ScxtWindow(ParameterWindow):
 register(
     SCXT_URI,
     customization=PluginCustomization(
+        display_name="ShortCircuit",
         window_cls=ScxtWindow,
         patch_params=(PatchParam(symbol=SELECT_SYMBOL, uri=SCXT_URI + "-select_part", label="Select part", enum_fn=_kind_points),),
         param_label_fn=_scxt_param_label,
