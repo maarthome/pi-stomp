@@ -176,6 +176,7 @@ def test_unconnected_plugin_gets_its_own_first_column() -> None:
     conns = [
         build_connection("/b/pb/lv2/out_l", "/b/pb/stereo/inL", "/b/pb", {}),
         build_connection("/b/pb/stereo/outL", "/b/pb/playback_1", "/b/pb", {}),
+        build_connection("/b/pb/midi_capture_7", "/b/pb/mididi/in", "/b/pb", {}),
     ]
     layout = build_layout_compress(["mididi", "lv2", "stereo"], conns)
     assert [[n.id for n in col if n] for col in layout.cols] == [["mididi"], ["lv2"], ["stereo"]]

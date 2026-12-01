@@ -587,7 +587,8 @@ def build_layout_compress(
     # order (barycentric row) that merges preserve.
     base_nodes = build_nodes(plugin_instance_ids, connections)
     longest_path_layers(base_nodes, connections)
-    linked = {c.src.id for c in connections} | {c.dst.id for c in connections}
+    wired = audio_connections(connections)
+    linked = {c.src.id for c in wired} | {c.dst.id for c in wired}
     loose = {nid for nid, n in base_nodes.items() if n.kind == "plugin" and nid not in linked}
     if loose and len(loose) < len(base_nodes):
         for nid, node in base_nodes.items():
