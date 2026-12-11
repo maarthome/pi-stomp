@@ -128,6 +128,7 @@ class Parameter:
         instance_id: str | None = None,
         binding_range: tuple[float, float] | None = None,
         patch_uri: str | None = None,
+        path_choices: tuple[str, ...] = (),
     ):
         symbol = plugin_info.get("symbol")
         if not symbol:
@@ -161,6 +162,9 @@ class Parameter:
         # Set for an LV2 patch property rather than a control port: it travels as
         # patch_set, never param_set or MIDI CC.
         self.patch_uri: str | None = patch_uri
+        # Full paths behind an atom:Path property, indexed by the parameter's
+        # value; the scale points carry only the basenames.
+        self.path_choices: tuple[str, ...] = path_choices
         self.type = Type.DEFAULT
         self.enum_values: list[ScalePoint] = []
         # Logarithmic taper is independent of the discrete type: an integer

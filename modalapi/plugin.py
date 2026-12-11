@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import re
+import urllib.parse
 from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING
@@ -147,11 +148,17 @@ class Plugin:
 
     def apply_patch_value(self, uri: str, raw: str) -> bool:
         """Reconcile the patch-property parameter behind *uri* to the plugin's
-        value. False if no parameter owns it or the value is not a number."""
-        if not self.customization.patch_params:
-            return False
+        value. A file property echoes its path, which reconciles to that path's
+        index. False if no parameter owns it or the value does not resolve."""
         param = next((p for p in self.parameters.values() if p.patch_uri == uri), None)
         if param is None:
+            return False
+        if param.path_choices:
+            # mod-host may echo the path percent-encoded, as the effect TTL holds it.
+            for candidate in (raw, urllib.parse.unquote(raw)):
+                if candidate in param.path_choices:
+                    param.reconcile(float(param.path_choices.index(candidate)))
+                    return True
             return False
         try:
             value = float(raw)

@@ -1317,6 +1317,11 @@ class Modhandler(Handler):
         if self._is_pedalboard_loading or param.instance_id is None:
             return False
         if param.patch_uri is not None:
+            if param.path_choices:
+                index = int(round(param.value))
+                if not 0 <= index < len(param.path_choices):
+                    return False
+                return self.ws_bridge.send_patch_string(param.instance_id, param.patch_uri, param.path_choices[index])
             return self.ws_bridge.send_patch_param(param.instance_id, param.patch_uri, param.value)
         return self.ws_bridge.send_parameter(param.instance_id, param.symbol, param.value)
 
