@@ -28,6 +28,7 @@ never appear in either.
 
 from __future__ import annotations
 
+import posixpath
 from collections.abc import Callable, Sequence
 
 from common.contexts import (
@@ -44,7 +45,9 @@ from common.parameter_editing import ParameterSteps, effective_multiplier
 from common.param_roles import ParamRole
 from modalapi.plugin import Plugin
 from modalapi.plugin_customization import PinnedParam
+from plugins.back_menu import BackMenu
 from plugins.chrome import BTN_GAP, BTN_H, MIN_CHROME_WIDTH, build_bottom_row
+from plugins.file_browser import common_root, folder_of, folder_rows
 from uilib.glyphs.circle_handle import paint_circle_handle
 from plugins.scheme import scheme_for_category
 from plugins.window import PluginWindow
@@ -56,6 +59,7 @@ from uilib.arc_dial import ArcDialWidget, dial_box_size
 from uilib.glyphs.badge import BadgeGlyph
 from uilib.glyphs.bar import READOUT_COLOR, TRACK_COLOR, paint_bar
 from uilib.misc import INACTIVE_SHADE, InputEvent, color_for_param, get_text_size, shade_color
+from uilib.menu import MenuItem
 from uilib.widget import Widget
 
 # ── layout constants ──────────────────────────────────────────────────────────
@@ -652,3 +656,43 @@ class ParameterWindow(PluginWindow[None]):
             w.set_bypassed(bypassed)
         for w in self._list_rows:
             w.set_bypassed(bypassed)
+
+    def open_selection_dialog(self, parameter: Parameter) -> bool:
+        """A file property opens its folders; everything else takes the generic dialog."""
+        if not parameter.path_choices:
+            return super().open_selection_dialog(parameter)
+        return self._browse_files(parameter, None)
+
+    def _browse_files(self, parameter: Parameter, folder: str | None) -> bool:
+        lcd = self.handler.lcd
+        if lcd is None:
+            return True
+        paths = parameter.path_choices
+        root = common_root(paths)
+        index = int(round(parameter.value))
+        current = paths[index] if 0 <= index < len(paths) else ""
+        here = folder or (folder_of(current, root) if current else root)
+        items: list[MenuItem] = [
+            (label, self._browse_or_load, (parameter, path, is_folder), (not is_folder) and path == current)
+            for label, path, is_folder in folder_rows(paths, here, root)
+        ]
+        title = posixpath.basename(here.rstrip("/")) or parameter.name
+        menu = BackMenu(
+            title=title,
+            items=items,
+            auto_destroy=True,
+            max_width=180,
+            max_height=200,
+            auto_dismiss=True,
+            action=lambda _event, item: item[1](item[2]),
+        )
+        lcd.pstack.push_panel(menu)
+        return True
+
+    def _browse_or_load(self, args: tuple[Parameter, str, bool]) -> None:
+        parameter, path, is_folder = args
+        if is_folder:
+            self._browse_files(parameter, path)
+            return
+        if path in parameter.path_choices:
+            self.set_param(parameter.symbol, float(parameter.path_choices.index(path)))

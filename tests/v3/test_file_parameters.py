@@ -84,3 +84,28 @@ def test_echoed_path_reconciles_to_its_index():
     param = _param(paths)
     assert urllib.parse.unquote(urllib.parse.quote(paths[1])) in param.path_choices
     assert param.path_choices.index(paths[1]) == 1
+
+
+def test_folder_rows_walk_the_tree():
+    from plugins.file_browser import UP, common_root, folder_of, folder_rows
+
+    paths = (
+        "/u/user-files/Aida DSP Models/Converted/Mesa.json",
+        "/u/user-files/Aida DSP Models/Fender.aidax",
+        "/u/user-files/NAM Models/Boost Pack/Fortin.nam",
+        "/u/user-files/NAM Models/Clean.nam",
+    )
+    root = common_root(paths)
+    assert root == "/u/user-files"
+
+    assert folder_rows(paths, root, root) == [
+        ("/Aida DSP Models", "/u/user-files/Aida DSP Models", True),
+        ("/NAM Models", "/u/user-files/NAM Models", True),
+    ]
+
+    nam = folder_rows(paths, "/u/user-files/NAM Models", root)
+    assert nam[0] == (UP, root, True)
+    assert [label for label, _, is_folder in nam if not is_folder] == ["Clean.nam"]
+    assert ("/Boost Pack", "/u/user-files/NAM Models/Boost Pack", True) in nam
+
+    assert folder_of(paths[2], root) == "/u/user-files/NAM Models/Boost Pack"
