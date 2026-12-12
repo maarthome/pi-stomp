@@ -26,7 +26,7 @@ from __future__ import annotations
 import urllib.parse
 from dataclasses import dataclass
 from enum import Enum
-from typing import Iterable, Optional
+from typing import Iterable, Mapping, Optional
 
 
 
@@ -138,7 +138,7 @@ def build_connection(
     tail_uri: str,
     head_uri: str,
     bundlepath: str,
-    instance_to_info: dict[str, Optional[dict]],
+    instance_to_info: Mapping[str, Optional[dict]],
 ) -> Connection:
     """Pure builder used by both the pedalboard/info arc list and unit tests."""
     src_id, src_sym = split_port_uri(tail_uri, bundlepath)

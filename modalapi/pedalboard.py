@@ -135,7 +135,10 @@ def _file_parameters(plugin_info: dict | None, instance_id: str, root_uri: str) 
         uri = prop.get("uri")
         if not isinstance(uri, str):
             continue
-        files = list_user_files(root_uri, [t for t in prop.get("fileTypes") or [] if isinstance(t, str)])
+        files = sorted(
+            list_user_files(root_uri, [t for t in prop.get("fileTypes") or [] if isinstance(t, str)]),
+            key=lambda f: f.basename.lower(),
+        )
         if not files:
             continue
         symbol = Symbol(uri.rsplit("#", 1)[-1])
