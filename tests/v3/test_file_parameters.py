@@ -109,3 +109,36 @@ def test_folder_rows_walk_the_tree():
     assert ("/Boost Pack", "/u/user-files/NAM Models/Boost Pack", True) in nam
 
     assert folder_of(paths[2], root) == "/u/user-files/NAM Models/Boost Pack"
+
+
+def test_scan_folder_walks_every_subfolder(tmp_path):
+    from plugins.file_browser import UP, scan_folder, suffixes_of
+
+    (tmp_path / "NAM Models" / "Boost Pack").mkdir(parents=True)
+    (tmp_path / "Empty Folder").mkdir()
+    (tmp_path / "NAM Models" / "Clean.nam").touch()
+    (tmp_path / "NAM Models" / "Boost Pack" / "Fortin.nam").touch()
+    (tmp_path / "NAM Models" / "notes.txt").touch()
+
+    root = str(tmp_path)
+    suffixes = suffixes_of((str(tmp_path / "NAM Models" / "Clean.nam"),))
+
+    # a folder holding nothing loadable is still reachable
+    assert [label for label, _, _ in scan_folder(root, suffixes, root)] == ["/Empty Folder", "/NAM Models"]
+
+    rows = scan_folder(str(tmp_path / "NAM Models"), suffixes, root)
+    assert rows[0] == (UP, root, True)
+    assert [label for label, _, is_folder in rows if not is_folder] == ["Clean.nam"]
+
+
+def test_unindexed_file_extends_the_choices():
+    from plugins.file_browser import add_choice
+
+    param = _param(("/u/user-files/NAM Models/Amp A.nam",))
+    assert add_choice(param, "/u/user-files/NAM Models/Amp A.nam") == 0
+
+    index = add_choice(param, "/u/user-files/Odd Folder/Hidden.nam")
+    assert index == 1
+    assert param.path_choices[1] == "/u/user-files/Odd Folder/Hidden.nam"
+    assert param.enum_values[-1]["label"] == "Hidden.nam"
+    assert param.maximum == 1.0

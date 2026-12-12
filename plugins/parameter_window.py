@@ -47,7 +47,7 @@ from modalapi.plugin import Plugin
 from modalapi.plugin_customization import PinnedParam
 from plugins.back_menu import BackMenu
 from plugins.chrome import BTN_GAP, BTN_H, MIN_CHROME_WIDTH, build_bottom_row
-from plugins.file_browser import common_root, folder_of, folder_rows
+from plugins.file_browser import add_choice, browse_root, folder_of, scan_folder, suffixes_of
 from uilib.glyphs.circle_handle import paint_circle_handle
 from plugins.scheme import scheme_for_category
 from plugins.window import PluginWindow
@@ -668,13 +668,13 @@ class ParameterWindow(PluginWindow[None]):
         if lcd is None:
             return True
         paths = parameter.path_choices
-        root = common_root(paths)
+        root = browse_root(paths)
         index = int(round(parameter.value))
         current = paths[index] if 0 <= index < len(paths) else ""
         here = folder or (folder_of(current, root) if current else root)
         items: list[MenuItem] = [
             (label, self._browse_or_load, (parameter, path, is_folder), (not is_folder) and path == current)
-            for label, path, is_folder in folder_rows(paths, here, root)
+            for label, path, is_folder in scan_folder(here, suffixes_of(paths), root)
         ]
         title = posixpath.basename(here.rstrip("/")) or parameter.name
         menu = BackMenu(
@@ -694,5 +694,4 @@ class ParameterWindow(PluginWindow[None]):
         if is_folder:
             self._browse_files(parameter, path)
             return
-        if path in parameter.path_choices:
-            self.set_param(parameter.symbol, float(parameter.path_choices.index(path)))
+        self.set_param(parameter.symbol, float(add_choice(parameter, path)))
