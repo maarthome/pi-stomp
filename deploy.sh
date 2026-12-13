@@ -28,17 +28,37 @@ REMOTE_DIR="/home/pistomp/pi-stomp"
 
 echo "==> Deploying to ${TARGET}"
 
+# The device has no checkout, so stamp what we are shipping; modhandler reads
+# this ahead of dpkg, whose version belongs to the image, not to this tree.
+# Staged outside the work tree: a stamp sitting in the repo would be picked up
+# by the test suite as if it were a deployed install.
+VERSION_FILE="$(mktemp)"
+trap 'rm -f "${VERSION_FILE}"' EXIT
+if VERSION=$(git describe --tags --always --dirty='*' 2>/dev/null); then
+    printf '%s\n' "${VERSION}" > "${VERSION_FILE}"
+    echo "==> Version ${VERSION}"
+else
+    echo "==> No git version available; device falls back to the package version"
+fi
+
 rsync -az --delete \
     --exclude='.venv' --exclude='__pycache__' --exclude='*.pyc' \
     --exclude='.pytest_cache' --exclude='.ruff_cache' --exclude='.coverage' \
     --exclude='.DS_Store' --exclude='.claude' --exclude='.github' \
     --exclude='typings' \
+    --exclude='.deployed-version' \
     --exclude='.git' --exclude='.gitignore' --exclude='tests' \
     --exclude='setup' --exclude='*.md' --exclude='*.yml' --exclude='*.yaml' \
     --exclude='*.json' --exclude='*.toml' --exclude='*.lock' \
     --filter='protect .git-meta' \
     ./ \
     "${TARGET}:${REMOTE_DIR}/"
+
+if [ -s "${VERSION_FILE}" ]; then
+    rsync -az "${VERSION_FILE}" "${TARGET}:${REMOTE_DIR}/.deployed-version"
+else
+    ssh "${TARGET}" "rm -f ${REMOTE_DIR}/.deployed-version"
+fi
 
 echo "==> Restarting mod-ala-pi-stomp"
 ssh "${TARGET}" 'sudo systemctl restart mod-ala-pi-stomp'

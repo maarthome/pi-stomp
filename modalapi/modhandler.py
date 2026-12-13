@@ -1563,10 +1563,24 @@ class Modhandler(Handler):
     #
     # System Menu
     #
+    def _deployed_version(self) -> str:
+        """Version stamped into the tree by deploy.sh on the build host.
+        Empty when the install came from the .deb."""
+        try:
+            return Path(self.homedir + "/.deployed-version").read_text().strip()
+        except OSError:
+            return ""
+
     def system_info_load(self):
+        deployed = self._deployed_version()
         # see util/expand-git.sh
         expanded = Path(self.homedir + "/.git/EXPANDED").exists()
-        if expanded:
+        if deployed:
+            # The stamp already carries the build host's dirty marker, so dpkg
+            # drift against a package this tree no longer matches says nothing.
+            self.software_version = deployed
+            logging.info("pi-Stomp Software Version (deployed): %s" % self.software_version)
+        elif expanded:
             try:
                 output = subprocess.check_output(
                     [

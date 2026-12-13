@@ -117,3 +117,35 @@ def test_system_info_load_git_dirty(v3_system: SystemFixture):
         handler.system_info_load()
 
     assert handler.software_version == "v3.0.4-224-gd392af1*\n"
+
+
+def test_system_info_load_deployed_stamp(v3_system: SystemFixture):
+    """deploy.sh stamp present: it wins over dpkg and no drift check runs."""
+    handler = v3_system.handler
+    _setup(handler)
+
+    with (
+        _patch_expanded(handler, False),
+        patch.object(type(handler), "_deployed_version", return_value="v3.4.0-28-g18ce2cb9*"),
+        patch("subprocess.check_output", return_value=b"3.3.3-0\n"),
+        patch("subprocess.run", return_value=_fake_completed("", "")) as mock_run,
+    ):
+        handler.system_info_load()
+
+        assert handler.software_version == "v3.4.0-28-g18ce2cb9*"
+        assert handler.get_software_version() == "v3.4.0-28-g18ce2cb9*"
+        verify_calls = [
+            c for c in mock_run.call_args_list if c.args and c.args[0][:3] == ["dpkg", "--verify", "pi-stomp"]
+        ]
+        assert verify_calls == []
+
+
+def test_deployed_version_reads_the_stamp(v3_system: SystemFixture, tmp_path: Path):
+    """The stamp is read from homedir; absent, it reads empty so dpkg stays reachable."""
+    handler = v3_system.handler
+    handler.homedir = str(tmp_path)
+
+    assert handler._deployed_version() == ""
+
+    (tmp_path / ".deployed-version").write_text("v3.4.0-28-g18ce2cb9*\n")
+    assert handler._deployed_version() == "v3.4.0-28-g18ce2cb9*"

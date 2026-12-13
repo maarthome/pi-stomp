@@ -20,6 +20,8 @@ exposes Surge XT's controls as LV2 patch properties, which this display edits di
 | Surge XT screen | `plugins/surge_xt/__init__.py`, `PluginCustomization.window_cls`, `pistomp/lcd320x240.py` | Top row = patch: press Tweak 1 / NAV to open a file-style browser like Shortcircuit XT's (`.. (up)`, `/folder` rows, patches; `/My presets`, factory categories, `/3rd party` > author > patch) and a "Loading ..." box after picking. If the list is missing a message says to run `build-lv2-pi.sh --deploy`; the other 48 rows follow in playing order and always show the loaded patch's values. Needs `surge-patches.json` in the `Surge XT.lv2` bundle (written by `build-lv2-pi.sh`). |
 | Plugin presets | `Handler.plugin_user_presets` / `load_plugin_preset` (`pistomp/handler.py`, `modalapi/modhandler.py`) | Lists a plugin's saved mod-ui presets and loads one through mod-ui's REST API. Used by the Surge "My presets" menu. |
 | Test | `tests/test_surge_xt.py` | Row order, `patch_set` reconcile, junk ignored, patch enum, menu tree. |
+| Deployed version on screen | `deploy.sh`, `modalapi/modhandler.py` (`_deployed_version`, `system_info_load`) | System Info shows the version of the source actually deployed (`git describe --tags --always --dirty=*`, e.g. `v3.4.0-28-g18ce2cb9`) instead of the image's package version. `deploy.sh` stamps it into `.deployed-version` in the device's source directory; `system_info_load` reads that ahead of the `dpkg-query` fallback. The `*` means the dev Pi's tree was dirty at deploy time. `DpkgDriftCheck` does not run on this path — its `*` only means "files differ from the .deb", which is true of every rsync deploy. The stamp is staged through `mktemp`, never written into the work tree, so the test suite cannot mistake a dev machine for a deployed install. |
+| Test | `tests/v3/test_system_menu.py` (`test_system_info_load_deployed_stamp`, `test_deployed_version_reads_the_stamp`) | Stamp wins over dpkg and suppresses the drift check; a missing stamp reads empty so the dpkg path stays reachable. |
 
 Background: a plugin's parameter list is built only from its LV2 control input ports that are also stored in the
 saved pedalboard. Pinned parameters (`pinned_params`) are drawn as arc rings, the rest as a scrolling list of
@@ -43,6 +45,18 @@ git remote add upstream https://github.com/TreeFallSound/pi-stomp.git
 ```
 ssh pistomp@pistomp.local "journalctl -u mod-ala-pi-stomp -f"
 ```
+
+### Check which version is on the pedal
+
+System Info shows what `deploy.sh` stamped. To read it from a shell instead:
+
+```
+ssh pistomp@pistomp.local 'cat /home/pistomp/pi-stomp/.deployed-version'
+```
+
+Empty or missing means the pedal is running packaged source, so the display falls back to `dpkg-query` — which
+reports the image's version (e.g. `3.3.3-0`), not this tree's. A real release still needs the version bump in
+`pi-gen-pistomp`.
 
 ### Change the Surge XT parameter list or order
 
