@@ -68,6 +68,7 @@ import modalapi.pedalboard as Pedalboard
 from modalapi.pedalboard import BPM_SYMBOL, BPB_SYMBOL, ROLLING_SYMBOL
 import modalapi.usb as usb
 import modalapi.wifi as Wifi
+import modalapi.bluetooth as Bluetooth
 
 # Importing the plugins package runs every plugin module's register() — this is
 # the explicit, deterministic load of the customization registry. lookup is then
@@ -126,6 +127,7 @@ from pistomp.input.event import (
 from pistomp.tuner import TunerPanel, TunerSourceFactory
 from pistomp.tuner.client import TunerClient
 from pistomp.tuner.engine import TunerBackend, TunerEngine
+from pistomp.metronome.service import Metronome
 from rtmidi.midiconstants import CONTROL_CHANGE
 from pathlib import Path
 
@@ -171,6 +173,7 @@ class Modhandler(Handler):
         self._encoder_fallback: dict[str, int] = {}
 
         self.wifi_status: Wifi.WifiStatus = {}
+        self.bluetooth_status: Bluetooth.BtStatus = {}
         self.eq_status = {}
         self.SystemState = "unknown"
         self.throttled = "unknown"
@@ -213,6 +216,7 @@ class Modhandler(Handler):
         self._sync_setter = SyncModeSetter(self.root_uri, self._rest_post)
 
         self.wifi_manager = Wifi.WifiManager(on_status_change=self._on_wifi_status_change)
+        self.bluetooth_manager = Bluetooth.BluetoothManager(on_status_change=self._on_bluetooth_status_change)
         self.ethernet_manager = EthernetManager()
         self.jack_mute = JackMute()
 
@@ -229,6 +233,8 @@ class Modhandler(Handler):
         self._tuner_source_spec: str = "jack"
         self._tuner_muted: bool = False
 
+        self.metronome = Metronome(self.settings, on_change=self._on_metronome_change)
+
         # Callback function map.  Key is the user specified name, value is function from this handler
         # Used for calling handler callbacks pointed to by names which may be user set in the config file
         self.callbacks = {
@@ -238,6 +244,7 @@ class Modhandler(Handler):
             "toggle_bypass": self.system_toggle_bypass,
             "toggle_tap_tempo_enable": self.toggle_tap_tempo_enable,
             "toggle_tuner_enable": self.toggle_tuner_enable,
+            "toggle_metronome_enable": self.metronome.toggle,
             "next_pedalboard": self.next_pedalboard,
             "previous_pedalboard": self.previous_pedalboard,
         }
@@ -265,9 +272,11 @@ class Modhandler(Handler):
         if self._hardware is not None:
             self._hardware.cleanup()
         self.external_midi.close()
+        self.metronome.stop()
         self.ws_bridge.stop()
         logging.info("WebSocket bridge stopped")
         self.ethernet_manager.shutdown()
+        self.bluetooth_manager.shutdown()
 
     def _rest_get(self, url: str) -> Response | None:
         try:
@@ -616,6 +625,14 @@ class Modhandler(Handler):
         if self._lcd is not None and self.lcd.wifi_menu is not None:
             self.lcd.wifi_menu.tick()
 
+    def poll_bluetooth(self):
+        lcd = self._lcd
+        if lcd is None:
+            self.bluetooth_manager.poll(visible=False)
+            return
+        self.bluetooth_manager.poll(visible=lcd.wifi_menu.showing or lcd.bluetooth_menu.showing)
+        lcd.bluetooth_menu.tick()
+
     def poll_ethernet(self):
         if self._lcd is None:
             return
@@ -636,6 +653,15 @@ class Modhandler(Handler):
             self.lcd.update_wifi(status)
             if self.lcd.wifi_menu is not None:
                 self.lcd.wifi_menu.notify_status_change()
+
+    def _on_bluetooth_status_change(self, status):
+        self.bluetooth_status = status
+        if self._lcd is not None:
+            # The wifi root menu carries the Bluetooth row, so it repaints too.
+            if self.lcd.wifi_menu is not None:
+                self.lcd.wifi_menu.notify_status_change()
+            if self.lcd.bluetooth_menu is not None:
+                self.lcd.bluetooth_menu.notify_status_change()
 
     def poll_system_info(self):
         # Get the system state from the systemd service
@@ -1904,6 +1930,14 @@ class Modhandler(Handler):
     def system_menu_vu_calibration(self, arg):
         value = self.settings.get_setting("analogVU.adc_baseline")
         self.lcd.draw_vu_calibration_dialog("analogVU.adc_baseline", value, commit_callback=self.settings_file_commit)
+
+    def start_audio_services(self) -> None:
+        """Start background audio subprocesses. Call once after full handler init."""
+        self.metronome.start()
+
+    def _on_metronome_change(self) -> None:
+        if self._lcd is not None:
+            self._lcd.update_audio_midi_tile()
 
     def settings_file_commit(self, symbol, value):
         self.settings.set_setting(symbol, value)

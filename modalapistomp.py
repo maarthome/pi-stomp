@@ -170,6 +170,7 @@ def main():
 
         # Load system info.  This can take a few seconds
         handler.system_info_load()
+        handler.start_audio_services()
 
     elif is_emulator:
         from emulator.bootstrap import bootstrap_emulator
@@ -218,6 +219,7 @@ def main():
                 handler.poll_modui_changes()
             if period % 200 == 0:
                 handler.poll_wifi()
+                handler.poll_bluetooth()
                 handler.poll_ethernet()
             if period > 6000:  # every 60 seconds (when sleep = 0.01)
                 handler.poll_system_info()
