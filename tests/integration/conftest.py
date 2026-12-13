@@ -30,6 +30,22 @@ with patch("pistomp.settings.Settings.load_settings"), patch("pistomp.settings.S
 # ---------------------------------------------------------------------------
 
 
+def _fixture_check_output(cmd: object = None, *args: object, **kwargs: object) -> bytes | str:
+    """Stand-in for every check_output the stack makes during fixture setup.
+
+    `text=True` callers (JackMute) must get str back; a blanket bytes return
+    makes them raise TypeError on the first string operation."""
+    argv = cmd if isinstance(cmd, list) else []
+    if argv and argv[0] == "jack_lsp":
+        # The monitor link is present, i.e. not muted -- the state a fresh stack boots in.
+        out = b"mod-monitor:out_1\n   system:playback_1\n"
+    else:
+        out = b"SystemState=running"
+    if kwargs.get("text") or kwargs.get("encoding") or kwargs.get("universal_newlines"):
+        return out.decode()
+    return out
+
+
 def _build_stack(
     hw_class: type[Hardware],
     fake_lcd: CapturedLcd,
@@ -58,7 +74,7 @@ def _build_stack(
         patch("modalapi.pedalboard.Pedalboard.hydrate"),
         patch("modalapi.wifi.WifiManager") as mock_wm_cls,
         patch("modalapi.bluetooth.BluetoothManager") as mock_bt_cls,
-        patch("subprocess.check_output", return_value=b"SystemState=running"),
+        patch("subprocess.check_output", side_effect=_fixture_check_output),
         patch("pistomp.lcd320x240.LcdIli9341", return_value=fake_lcd),
         patch("modalapi.modhandler.AsyncWebSocketBridge", return_value=fake_bridge),
         patch("pistomp.metronome.service.MetronomeClient"),

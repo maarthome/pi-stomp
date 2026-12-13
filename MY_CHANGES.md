@@ -22,6 +22,7 @@ exposes Surge XT's controls as LV2 patch properties, which this display edits di
 | Test | `tests/test_surge_xt.py` | Row order, `patch_set` reconcile, junk ignored, patch enum, menu tree. |
 | Deployed version on screen | `deploy.sh`, `modalapi/modhandler.py` (`_deployed_version`, `system_info_load`) | System Info shows the version of the source actually deployed (`git describe --tags --always --dirty=*`, e.g. `v3+-140-g68bb1757`) instead of the image's package version. Upstream's newest tag on this line of history is named `v3+` (at "Cut v3.3.0"); there is no `v3.3.x` or `v3.4.0` tag, so the string anchors there. **The dev Pi needs upstream's tags fetched** (`git fetch upstream --tags`) — without them `--tags` finds nothing, `--always` takes over and the display degrades to a bare short sha. `deploy.sh` stamps it into `.deployed-version` in the device's source directory; `system_info_load` reads that ahead of the `dpkg-query` fallback. The `*` means the dev Pi's tree was dirty at deploy time. `DpkgDriftCheck` does not run on this path — its `*` only means "files differ from the .deb", which is true of every rsync deploy. The stamp is staged through `mktemp`, never written into the work tree, so the test suite cannot mistake a dev machine for a deployed install. |
 | Test | `tests/v3/test_system_menu.py` (`test_system_info_load_deployed_stamp`, `test_deployed_version_reads_the_stamp`) | Stamp wins over dpkg and suppresses the drift check; a missing stamp reads empty so the dpkg path stays reachable. |
+| Test fixture honours `text=` | `tests/integration/conftest.py` (`_fixture_check_output`) | Upstream 3.4.0's stack fixture patched `subprocess.check_output` to return bytes for every call, while `JackMute.is_muted()` asks for `text=True` and then does a string test — `TypeError: a bytes-like object is required` in ~23 wifi/Bluetooth tests, on any machine. The replacement returns str when `text`/`encoding`/`universal_newlines` is set, and answers a `jack_lsp` query with a monitor link present (not muted), which is how a fresh stack boots. Belongs upstream; carried here so the crash does not mask real failures. |
 
 Background: a plugin's parameter list is built only from its LV2 control input ports that are also stored in the
 saved pedalboard. Pinned parameters (`pinned_params`) are drawn as arc rings, the rest as a scrolling list of
@@ -45,6 +46,19 @@ git remote add upstream https://github.com/TreeFallSound/pi-stomp.git
 ```
 ssh pistomp@pistomp.local "journalctl -u mod-ala-pi-stomp -f"
 ```
+
+### Run the tests
+
+Upstream's wifi and Bluetooth menu tests are broken in 3.4.0 beyond the `text=` crash above (missing
+`disconnect` calls, an extra `ScanCmd`, stale snapshots). Verified by applying only the fixture fix to a clean
+`upstream/main` checkout: the same 37 failures appear there, so they are not mine and not this fork's. Everything
+else passes — 1625 tests. To gate a deploy on a suite that is actually green:
+
+```
+uv run pytest -q --ignore=tests/v3/test_wifi_menu.py --ignore=tests/v3/test_bluetooth_menu.py --ignore=tests/v3/test_wifi_menu_navigation.py && uv run pyright
+```
+
+Drop the `--ignore` flags once upstream fixes those files, and check them then — they do cover real UI.
 
 ### Check which version is on the pedal
 
