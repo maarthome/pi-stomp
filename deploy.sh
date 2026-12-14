@@ -35,8 +35,12 @@ echo "==> Deploying to ${TARGET}"
 VERSION_FILE="$(mktemp)"
 trap 'rm -f "${VERSION_FILE}"' EXIT
 if VERSION=$(git describe --tags --always --dirty='*' 2>/dev/null); then
-    printf '%s\n' "${VERSION}" > "${VERSION_FILE}"
-    echo "==> Version ${VERSION}"
+    # Record the package the stamp sits on top of. dpkg does not own the stamp,
+    # so a later package upgrade leaves it behind describing source it replaced;
+    # modhandler drops the stamp when this no longer matches.
+    PKG=$(ssh "${TARGET}" 'dpkg-query --show --showformat="\${Version}" pi-stomp 2>/dev/null' || true)
+    printf '%s\npkg=%s\n' "${VERSION}" "${PKG}" > "${VERSION_FILE}"
+    echo "==> Version ${VERSION} (on pi-stomp ${PKG:-unknown})"
 else
     echo "==> No git version available; device falls back to the package version"
 fi

@@ -1563,13 +1563,34 @@ class Modhandler(Handler):
     #
     # System Menu
     #
+    def _package_version(self) -> str:
+        """Version of the installed pi-stomp .deb, or empty when dpkg cannot say."""
+        try:
+            return (
+                subprocess.check_output(["dpkg-query", "--showformat=${Version}", "--show", "pi-stomp"])
+                .decode()
+                .strip()
+            )
+        except (subprocess.CalledProcessError, FileNotFoundError, OSError):
+            return ""
+
     def _deployed_version(self) -> str:
         """Version stamped into the tree by deploy.sh on the build host.
-        Empty when the install came from the .deb."""
+
+        Empty when the install came from the .deb, and empty once a package
+        upgrade has replaced the tree: dpkg does not own the stamp, so it
+        outlives the source it described and would otherwise report a version
+        that is no longer installed."""
         try:
-            return Path(self.homedir + "/.deployed-version").read_text().strip()
+            lines = Path(self.homedir + "/.deployed-version").read_text().splitlines()
         except OSError:
             return ""
+        if not lines:
+            return ""
+        stamped_pkg = next((ln[4:].strip() for ln in lines[1:] if ln.startswith("pkg=")), "")
+        if stamped_pkg and stamped_pkg != self._package_version():
+            return ""
+        return lines[0].strip()
 
     def system_info_load(self):
         deployed = self._deployed_version()

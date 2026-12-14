@@ -20,7 +20,7 @@ exposes Surge XT's controls as LV2 patch properties, which this display edits di
 | Surge XT screen | `plugins/surge_xt/__init__.py`, `PluginCustomization.window_cls`, `pistomp/lcd320x240.py` | Top row = patch: press Tweak 1 / NAV to open a file-style browser like Shortcircuit XT's (`.. (up)`, `/folder` rows, patches; `/My presets`, factory categories, `/3rd party` > author > patch) and a "Loading ..." box after picking. If the list is missing a message says to run `build-lv2-pi.sh --deploy`; the other 48 rows follow in playing order and always show the loaded patch's values. Needs `surge-patches.json` in the `Surge XT.lv2` bundle (written by `build-lv2-pi.sh`). |
 | Plugin presets | `Handler.plugin_user_presets` / `load_plugin_preset` (`pistomp/handler.py`, `modalapi/modhandler.py`) | Lists a plugin's saved mod-ui presets and loads one through mod-ui's REST API. Used by the Surge "My presets" menu. |
 | Test | `tests/test_surge_xt.py` | Row order, `patch_set` reconcile, junk ignored, patch enum, menu tree. |
-| Deployed version on screen | `deploy.sh`, `modalapi/modhandler.py` (`_deployed_version`, `system_info_load`) | System Info shows the version of the source actually deployed (`git describe --tags --always --dirty=*`, e.g. `v3+-140-g68bb1757`) instead of the image's package version. Upstream's newest tag on this line of history is named `v3+` (at "Cut v3.3.0"); there is no `v3.3.x` or `v3.4.0` tag, so the string anchors there. **The dev Pi needs upstream's tags fetched** (`git fetch upstream --tags`) — without them `--tags` finds nothing, `--always` takes over and the display degrades to a bare short sha. `deploy.sh` stamps it into `.deployed-version` in the device's source directory; `system_info_load` reads that ahead of the `dpkg-query` fallback. The `*` means the dev Pi's tree was dirty at deploy time. `DpkgDriftCheck` does not run on this path — its `*` only means "files differ from the .deb", which is true of every rsync deploy. The stamp is staged through `mktemp`, never written into the work tree, so the test suite cannot mistake a dev machine for a deployed install. |
+| Deployed version on screen | `deploy.sh`, `modalapi/modhandler.py` (`_deployed_version`, `system_info_load`) | System Info shows the version of the source actually deployed (`git describe --tags --always --dirty=*`, e.g. `v3+-140-g68bb1757`) instead of the image's package version. Upstream's newest tag on this line of history is named `v3+` (at "Cut v3.3.0"); there is no `v3.3.x` or `v3.4.0` tag, so the string anchors there. **The dev Pi needs upstream's tags fetched** (`git fetch upstream --tags`) — without them `--tags` finds nothing, `--always` takes over and the display degrades to a bare short sha. `deploy.sh` stamps it into `.deployed-version` in the device's source directory; `system_info_load` reads that ahead of the `dpkg-query` fallback. The `*` means the dev Pi's tree was dirty at deploy time. `DpkgDriftCheck` does not run on this path — its `*` only means "files differ from the .deb", which is true of every rsync deploy. The stamp is staged through `mktemp`, never written into the work tree, so the test suite cannot mistake a dev machine for a deployed install. Its second line records the device's `pi-stomp` package version (`pkg=3.4.0-0`): dpkg does not own the stamp, so an `apt upgrade` of `pi-stomp` replaces the source but leaves the stamp behind describing code that is gone — `_deployed_version` drops it when the recorded package no longer matches, and the display falls back to the package version until the next deploy. |
 | Test | `tests/v3/test_system_menu.py` (`test_system_info_load_deployed_stamp`, `test_deployed_version_reads_the_stamp`) | Stamp wins over dpkg and suppresses the drift check; a missing stamp reads empty so the dpkg path stays reachable. |
 | Test fixture honours `text=` | `tests/integration/conftest.py` (`_fixture_check_output`) | Upstream 3.4.0's stack fixture patched `subprocess.check_output` to return bytes for every call, while `JackMute.is_muted()` asks for `text=True` and then does a string test — `TypeError: a bytes-like object is required` in ~23 wifi/Bluetooth tests, on any machine. The replacement returns str when `text`/`encoding`/`universal_newlines` is set, and answers a `jack_lsp` query with a monitor link present (not muted), which is how a fresh stack boots. Belongs upstream; carried here so the crash does not mask real failures. |
 
@@ -60,6 +60,20 @@ uv run pytest -q --ignore=tests/v3/test_wifi_menu.py --ignore=tests/v3/test_blue
 
 Drop the `--ignore` flags once upstream fixes those files, and check them then — they do cover real UI.
 
+### Update order: packages first, then deploy
+
+The `pi-stomp` .deb installs to `/opt/pistomp/pi-stomp/`, the same tree `deploy.sh` rsyncs into. Updating packages
+(recovery menu's Update-packages, or `apt upgrade`) therefore **replaces this fork's code with upstream's packaged
+source**, and the pedal runs stock until the next deploy. Packages first, fork second:
+
+```
+ssh pistomp@pistomp.local "sudo DEBIAN_FRONTEND=noninteractive apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get -y upgrade"
+cd ~/git/maarthome/pi-stomp && git fetch upstream && git merge upstream/main && uv sync && ./deploy.sh
+```
+
+The package is what carries venv dependencies, the systemd unit, mod-host and MOD-UI; `deploy.sh` only rsyncs
+Python and cannot install a new dependency (3.4.0's `dbus-fast` is why the service once failed to start).
+
 ### Check which version is on the pedal
 
 System Info shows what `deploy.sh` stamped. To read it from a shell instead:
@@ -71,6 +85,9 @@ ssh pistomp@pistomp.local 'cat /home/pistomp/pi-stomp/.deployed-version'
 Empty or missing means the pedal is running packaged source, so the display falls back to `dpkg-query` — which
 reports the image's version (e.g. `3.3.3-0`), not this tree's. A real release still needs the version bump in
 `pi-gen-pistomp`.
+
+After updating packages on the pedal, the display shows the package version again until you re-deploy — the
+upgrade replaced the source tree, so the stamp is deliberately ignored.
 
 A bare short sha (`68bb1757`) instead of a `v...-g...` string means this clone has no tags; fetch them:
 

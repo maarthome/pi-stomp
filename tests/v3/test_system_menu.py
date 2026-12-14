@@ -144,8 +144,17 @@ def test_deployed_version_reads_the_stamp(v3_system: SystemFixture, tmp_path: Pa
     """The stamp is read from homedir; absent, it reads empty so dpkg stays reachable."""
     handler = v3_system.handler
     handler.homedir = str(tmp_path)
+    stamp = tmp_path / ".deployed-version"
 
     assert handler._deployed_version() == ""
 
-    (tmp_path / ".deployed-version").write_text("v3.4.0-28-g18ce2cb9*\n")
+    stamp.write_text("v3.4.0-28-g18ce2cb9*\n")
     assert handler._deployed_version() == "v3.4.0-28-g18ce2cb9*"
+
+    with patch.object(type(handler), "_package_version", return_value="3.4.0-0"):
+        stamp.write_text("v3+-142-g6f5dbfd6\npkg=3.4.0-0\n")
+        assert handler._deployed_version() == "v3+-142-g6f5dbfd6"
+
+        # A package upgrade replaced the tree the stamp described.
+        stamp.write_text("v3+-142-g6f5dbfd6\npkg=3.3.3-0\n")
+        assert handler._deployed_version() == ""
