@@ -68,7 +68,14 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
 fi
 
 echo "==> Updating this checkout"
+before=$(git rev-parse HEAD)
 git pull --ff-only
+# Bash reads a script lazily, by byte offset, so pulling a new update.sh out from
+# under a running one executes garbage. Restart when the pull rewrote this file.
+if [ "${PISTOMP_UPDATE_REEXEC:-0}" != 1 ] && ! git diff --quiet "${before}" HEAD -- "${BASH_SOURCE[0]##*/}"; then
+    echo "==> update.sh itself changed; restarting with the new version"
+    PISTOMP_UPDATE_REEXEC=1 exec "${BASH_SOURCE[0]}" "$@"
+fi
 
 if [ "$do_packages" = 1 ]; then
     echo "==> Upgrading packages on ${TARGET} (replaces the deployed fork; deploy follows)"
