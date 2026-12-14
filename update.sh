@@ -95,7 +95,9 @@ uv sync
 
 if [ "$do_tests" = 1 ]; then
     echo "==> Tests"
-    uv run pytest -q "${BROKEN_UPSTREAM_TESTS[@]}"
+    # -v names each test as it finishes and carries the percentage; -q gives the
+    # percentage but not the name, which is no help when a run wedges.
+    uv run pytest -v "${BROKEN_UPSTREAM_TESTS[@]}"
     echo "==> pyright"
     uv run pyright
 fi

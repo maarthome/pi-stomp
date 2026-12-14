@@ -74,7 +74,8 @@ cd ~/git/maarthome/pi-stomp && git pull && ./update.sh
 ```
 
 It refuses to start on a dirty tree, upgrades packages on the device, merges and pushes `upstream/main`, runs
-`uv sync`, gates on the tests and `pyright`, then calls `deploy.sh`. Stops on a merge conflict and tells you to
+`uv sync`, gates on the tests and `pyright` (verbose, so each test name and the percentage scroll past as it
+goes), then calls `deploy.sh`. Stops on a merge conflict and tells you to
 resolve and re-run with `--no-merge`. Flags: `--no-packages`, `--no-merge`, `--no-tests`, `--help`.
 
 The package is what carries venv dependencies, the systemd unit, mod-host and MOD-UI; `deploy.sh` only rsyncs
