@@ -24,6 +24,30 @@ exposes Surge XT's controls as LV2 patch properties, which this display edits di
 | Test | `tests/v3/test_system_menu.py` (`test_system_info_load_deployed_stamp`, `test_deployed_version_reads_the_stamp`) | Stamp wins over dpkg and suppresses the drift check; a missing stamp reads empty so the dpkg path stays reachable. |
 | Test fixture honours `text=` | `tests/integration/conftest.py` (`_fixture_check_output`) | Upstream 3.4.0's stack fixture patched `subprocess.check_output` to return bytes for every call, while `JackMute.is_muted()` asks for `text=True` and then does a string test — `TypeError: a bytes-like object is required` in ~23 wifi/Bluetooth tests, on any machine. The replacement returns str when `text`/`encoding`/`universal_newlines` is set, and answers a `jack_lsp` query with a monitor link present (not muted), which is how a fresh stack boots. Belongs upstream; carried here so the crash does not mask real failures. |
 | `update.sh` | `update.sh` (new) | One command for the whole update: device packages first (they own the venv, the systemd unit, mod-host and MOD-UI), then merge `upstream/main`, `uv sync`, the test and `pyright` gate, then `deploy.sh` — because an `apt upgrade` of `pi-stomp` overwrites `/opt/pistomp/pi-stomp`, which is this fork's deployed code. Refuses a dirty tree; `--no-packages`, `--no-merge`, `--no-tests`. |
+| One LCD push per tick | `pistomp/lcd320x240.py` (`_poll_updates`) | The tick runs inside `with self.pstack.batch():`, and the `pstack.poll_updates()` that sat halfway through it is gone — batch's exit flushes once, after every widget has ticked. Before, each widget that dirtied a few pixels cleared `INLINE_BUDGET_MS` (8 ms) on its own and pushed immediately, so four moving widgets paid the 0.27 ms fixed per-push cost four times. The budget was never wrong per push; the decision was simply made per push instead of per tick. Costs up to one tick (10 ms) of latency for an update that previously appeared inline. |
+| Skip a repeated address window | `uilib/lcd_ili9341.py` (`_block_fast`, `_last_window`) | The panel keeps its address window until it is changed, and `RAM_WRITE` rewinds the pointer to the window origin — so a push of the same rect needs the data write alone. Four of the six `os.write`s a push makes are CASET/PASET. Worthless on its own when several different rects move per frame, but once the tick coalesces into one union box that box repeats frame after frame and the cache hits every time. Invalidated by `clear()`, by the `data is None` path that falls through to Adafruit's `_block`, and at construction. |
+| Bench for the above | `tools/bench_push_modes.py` (new) | Drives the real panel at a simulated 100 Hz under four strategies — `current`, `coalesce`, `window`, `both` — reporting ms/frame, `os.write`s/s, KB/s, SPI and DMA interrupts/s and context switches/s. `--rects N` sets how many widgets move per frame, which is what decides whether coalescing or the window cache carries the win. Needs the LCD free (stop the service) and the venv python: `SDL_VIDEODRIVER=dummy /opt/pistomp/venvs/pi-stomp/bin/python tools/bench_push_modes.py --rects 4`. |
+
+### LCD push cost
+
+Measured on the pedal (Pi 5, SPI 50 MHz actual — `pistompcore.py` asks for 66.67 MHz and the RP1 divides 200 MHz
+by an even integer, so the ladder is 100/50/33.3/25/20 and the request lands on 50). Four 64x18 widgets moving at
+100 Hz:
+
+| | ms/frame | writes/s | SPI irq/s | ctxt/s |
+|---|---|---|---|---|
+| before | 2.71 | 2400 | 6000 | 7125 |
+| coalesced tick | 1.94 | 600 | 1500 | 1729 |
+| window cache alone | 2.56 | 2400 | 6000 | 6976 |
+| both | **1.83** | **200** | **300** | **735** |
+
+A third off the frame time, and an order of magnitude off the syscalls and interrupts. The per-push fixed cost
+falls out of the first two rows at 0.246 ms, against the 0.2727 ms already fitted for the Pi 5 in
+`uilib/spi_timing.py`.
+
+The clock is not the lever: 9,216 bytes a frame is 1.47 ms on the wire at 50 MHz, and the only step up the Pi 5's
+divisor ladder is 100 MHz — ten times the ILI9341's specified 10 MHz write clock, where 50 is already five times
+over and getting away with it on short wiring.
 
 Background: a plugin's parameter list is built only from its LV2 control input ports that are also stored in the
 saved pedalboard. Pinned parameters (`pinned_params`) are drawn as arc rings, the rest as a scrolling list of
