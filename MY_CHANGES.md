@@ -23,6 +23,7 @@ exposes Surge XT's controls as LV2 patch properties, which this display edits di
 | Deployed version on screen | `deploy.sh`, `modalapi/modhandler.py` (`_deployed_version`, `system_info_load`) | System Info shows the version of the source actually deployed (`git describe --tags --always --dirty=*`, e.g. `v3+-140-g68bb1757`) instead of the image's package version. Upstream's newest tag on this line of history is named `v3+` (at "Cut v3.3.0"); there is no `v3.3.x` or `v3.4.0` tag, so the string anchors there. **The dev Pi needs upstream's tags fetched** (`git fetch upstream --tags`) — without them `--tags` finds nothing, `--always` takes over and the display degrades to a bare short sha. `deploy.sh` stamps it into `.deployed-version` in the device's source directory; `system_info_load` reads that ahead of the `dpkg-query` fallback. The `*` means the dev Pi's tree was dirty at deploy time. `DpkgDriftCheck` does not run on this path — its `*` only means "files differ from the .deb", which is true of every rsync deploy. The stamp is staged through `mktemp`, never written into the work tree, so the test suite cannot mistake a dev machine for a deployed install. Its second line records the device's `pi-stomp` package version (`pkg=3.4.0-0`): dpkg does not own the stamp, so an `apt upgrade` of `pi-stomp` replaces the source but leaves the stamp behind describing code that is gone — `_deployed_version` drops it when the recorded package no longer matches, and the display falls back to the package version until the next deploy. |
 | Test | `tests/v3/test_system_menu.py` (`test_system_info_load_deployed_stamp`, `test_deployed_version_reads_the_stamp`) | Stamp wins over dpkg and suppresses the drift check; a missing stamp reads empty so the dpkg path stays reachable. |
 | Test fixture honours `text=` | `tests/integration/conftest.py` (`_fixture_check_output`) | Upstream 3.4.0's stack fixture patched `subprocess.check_output` to return bytes for every call, while `JackMute.is_muted()` asks for `text=True` and then does a string test — `TypeError: a bytes-like object is required` in ~23 wifi/Bluetooth tests, on any machine. The replacement returns str when `text`/`encoding`/`universal_newlines` is set, and answers a `jack_lsp` query with a monitor link present (not muted), which is how a fresh stack boots. Belongs upstream; carried here so the crash does not mask real failures. |
+| `update.sh` | `update.sh` (new) | One command for the whole update: device packages first (they own the venv, the systemd unit, mod-host and MOD-UI), then merge `upstream/main`, `uv sync`, the test and `pyright` gate, then `deploy.sh` — because an `apt upgrade` of `pi-stomp` overwrites `/opt/pistomp/pi-stomp`, which is this fork's deployed code. Refuses a dirty tree; `--no-packages`, `--no-merge`, `--no-tests`. |
 
 Background: a plugin's parameter list is built only from its LV2 control input ports that are also stored in the
 saved pedalboard. Pinned parameters (`pinned_params`) are drawn as arc rings, the rest as a scrolling list of
@@ -66,13 +67,27 @@ The `pi-stomp` .deb installs to `/opt/pistomp/pi-stomp/`, the same tree `deploy.
 (recovery menu's Update-packages, or `apt upgrade`) therefore **replaces this fork's code with upstream's packaged
 source**, and the pedal runs stock until the next deploy. Packages first, fork second:
 
+`./update.sh` does the whole thing in that order:
+
+```
+cd ~/git/maarthome/pi-stomp && git pull && ./update.sh
+```
+
+It refuses to start on a dirty tree, upgrades packages on the device, merges and pushes `upstream/main`, runs
+`uv sync`, gates on the tests and `pyright`, then calls `deploy.sh`. Stops on a merge conflict and tells you to
+resolve and re-run with `--no-merge`. Flags: `--no-packages`, `--no-merge`, `--no-tests`, `--help`.
+
+The package is what carries venv dependencies, the systemd unit, mod-host and MOD-UI; `deploy.sh` only rsyncs
+Python and cannot install a new dependency (3.4.0's `dbus-fast` is why the service once failed to start). Doing
+the two steps by hand is the same thing:
+
 ```
 ssh pistomp@pistomp.local "sudo DEBIAN_FRONTEND=noninteractive apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get -y upgrade"
 cd ~/git/maarthome/pi-stomp && git fetch upstream && git merge upstream/main && uv sync && ./deploy.sh
 ```
 
-The package is what carries venv dependencies, the systemd unit, mod-host and MOD-UI; `deploy.sh` only rsyncs
-Python and cannot install a new dependency (3.4.0's `dbus-fast` is why the service once failed to start).
+Don't take a package update right before playing: between the upgrade and the deploy the pedal runs stock
+upstream source, without the changes in section 1.
 
 ### Check which version is on the pedal
 
