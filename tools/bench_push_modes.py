@@ -103,7 +103,7 @@ def make_window_cached_block(original, lcd):
     does `self.disp._block = self._block_fast`, so patching the class would
     miss an already-constructed display.
     """
-    last = {"win": None}
+    last: dict[str, tuple[int, int, int, int] | None] = {"win": None}
 
     def _block(x0, y0, x1, y1, data=None):
         if data is None:

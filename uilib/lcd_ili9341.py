@@ -23,6 +23,7 @@ from uilib.spi_timing import transfer_ms as spi_transfer_ms
 import logging
 import threading
 import os
+from typing import Optional
 
 INIT_STAMP = "/run/lcd.init"
 
@@ -48,6 +49,7 @@ class LcdIli9341(LcdBase):
         needs_reset = reset_pin is not None
 
         self.disp = ili9341.ILI9341(spi, cs=cs_pin, dc=dc_pin, rst=reset_pin, baudrate=baudrate)
+        self._last_window: Optional[tuple[int, int, int, int]] = None
         self.disp._block = self._block_fast
 
         # transfer_ms gates inline pushes, so it must model the achieved clock.
@@ -89,6 +91,7 @@ class LcdIli9341(LcdBase):
         if data is None:
             import adafruit_rgb_display.rgb as rgb
 
+            self._last_window = None
             return rgb.DisplaySPI._block(self.disp, x0, y0, x1, y1, data)
 
         disp = self.disp
@@ -98,6 +101,13 @@ class LcdIli9341(LcdBase):
         dc = disp.dc_pin
         pure_spi = spi._spi._spi
         fd = pure_spi.handle
+
+        # The panel keeps its address window until it is changed, and RAM_WRITE
+        # rewinds the pointer to the window origin -- so a repeated rect needs
+        # the data write alone. Four of the six writes per push are the window.
+        window = (x0, y0, x1, y1)
+        same_window = window == self._last_window
+        self._last_window = window
 
         # Acquire the lock once
         while not spi.try_lock():
@@ -113,17 +123,18 @@ class LcdIli9341(LcdBase):
             if cs:
                 cs.value = spi_dev.cs_active_value
 
-            # Send column coordinates
-            dc.value = 0
-            os.write(fd, bytes([disp._COLUMN_SET]))
-            dc.value = 1
-            os.write(fd, disp._encode_pos(x0 + disp._X_START, x1 + disp._X_START))
+            if not same_window:
+                # Send column coordinates
+                dc.value = 0
+                os.write(fd, bytes([disp._COLUMN_SET]))
+                dc.value = 1
+                os.write(fd, disp._encode_pos(x0 + disp._X_START, x1 + disp._X_START))
 
-            # Send page/row coordinates
-            dc.value = 0
-            os.write(fd, bytes([disp._PAGE_SET]))
-            dc.value = 1
-            os.write(fd, disp._encode_pos(y0 + disp._Y_START, y1 + disp._Y_START))
+                # Send page/row coordinates
+                dc.value = 0
+                os.write(fd, bytes([disp._PAGE_SET]))
+                dc.value = 1
+                os.write(fd, disp._encode_pos(y0 + disp._Y_START, y1 + disp._Y_START))
 
             # Write pixel data
             dc.value = 0
@@ -161,6 +172,7 @@ class LcdIli9341(LcdBase):
 
     def clear(self):
         self.lock.acquire()
+        self._last_window = None
         self.disp.fill(0)
         self.lock.release()
 

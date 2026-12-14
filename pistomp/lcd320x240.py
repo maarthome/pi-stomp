@@ -298,77 +298,83 @@ class Lcd:
         self._poll_updates()
 
     def _poll_updates(self):
-        self._refresh_parameter_dialog_badges()
-        for d in self.w_parameter_dialogs.values():
-            d.tick()
-        if self.pstack.current is self.main_panel:
-            if self.w_pedalboard is not None:
-                self.w_pedalboard.tick()
-            if self.w_preset is not None:
-                self.w_preset.tick()
-        for wfs in self.w_footswitches:
-            wfs.tick()
+        """Tick every widget, then push once.
 
-        self.pstack.poll_updates()
-        # Tick from the top of the stack down to the nearest opaque panel.
-        # TODO: make sure opaque=True == full screen + ensure performance hasn't regressed
-        for panel in reversed(self.pstack.stack):
-            panel.tick()
-            if panel.opaque:
-                break
-        self._poll_capture_socket()
+        The whole tick is batched: a widget that dirties a few pixels would
+        otherwise clear INLINE_BUDGET_MS on its own and push immediately, so
+        four moving widgets paid the per-push cost four times.
+        """
+        with self.pstack.batch():
+            self._refresh_parameter_dialog_badges()
+            for d in self.w_parameter_dialogs.values():
+                d.tick()
+            if self.pstack.current is self.main_panel:
+                if self.w_pedalboard is not None:
+                    self.w_pedalboard.tick()
+                if self.w_preset is not None:
+                    self.w_preset.tick()
+            for wfs in self.w_footswitches:
+                wfs.tick()
 
-        # Update control progress bars (analog controls and encoders)
-        if self.pstack.current == self.main_panel:
-            if self.w_subtitle is not None:
-                sel = self.main_panel.sel_ref
-                desc = (sel.describe() if sel is not None else None) or ""
-                if desc != self._subtitle_desc:
-                    self._subtitle_desc = desc
-                    self._subtitle_changed_at = time.monotonic()
-                # Show on change, hide after SUBTITLE_TIMEOUT of no nav movement.
-                if time.monotonic() - self._subtitle_changed_at < SUBTITLE_TIMEOUT:
-                    self.w_subtitle.set_description(desc)
-                else:
-                    self.w_subtitle.set_description("")
-            for icon in self.w_controls:
-                if icon.object is None:
-                    continue
+            # Tick from the top of the stack down to the nearest opaque panel.
+            # TODO: make sure opaque=True == full screen + ensure performance hasn't regressed
+            for panel in reversed(self.pstack.stack):
+                panel.tick()
+                if panel.opaque:
+                    break
+            self._poll_capture_socket()
 
-                midi_value = None
-                if isinstance(icon.object, AnalogMidiControl):
-                    ac = icon.object
-                    bound = (
-                        ac.parameter is not None
-                        and not self.handler.hardware.is_external(ac)
-                        and self.handler.current is not None
-                        and self.handler.current.control_for(ac.parameter) is ac
-                    )
-                    midi_value = ac.bar_midi_value() if bound else as_midi_value(ac.last_read)
-                elif isinstance(icon.object, EncoderController):
-                    enc = icon.object
-                    midi_value = (
-                        enc.bar_midi_value() if enc.parameter is not None else self.handler.encoder_fallback(enc)
-                    )
-                elif isinstance(icon.object, BlendMode):
-                    ic = icon.object.input_controller
-                    input_ctrl = ic.controlled_input if ic is not None else None
-                    if ic is not None and input_ctrl is not None:
-                        position = ic.normalized_position()
-                        midi_value = int(position * 127)
-
-                        stops = ic.stops
-                        closest_stop = min(stops, key=lambda s: abs(s.position - position))
-                        snapshot_name = self.handler.current.presets.get(closest_stop.snapshot_index, "")
-                        if snapshot_name and snapshot_name != icon.text:
-                            icon.set_text(snapshot_name)
+            # Update control progress bars (analog controls and encoders)
+            if self.pstack.current == self.main_panel:
+                if self.w_subtitle is not None:
+                    sel = self.main_panel.sel_ref
+                    desc = (sel.describe() if sel is not None else None) or ""
+                    if desc != self._subtitle_desc:
+                        self._subtitle_desc = desc
+                        self._subtitle_changed_at = time.monotonic()
+                    # Show on change, hide after SUBTITLE_TIMEOUT of no nav movement.
+                    if time.monotonic() - self._subtitle_changed_at < SUBTITLE_TIMEOUT:
+                        self.w_subtitle.set_description(desc)
                     else:
-                        logging.warning("BlendMode icon has no associated input controller")
+                        self.w_subtitle.set_description("")
+                for icon in self.w_controls:
+                    if icon.object is None:
+                        continue
 
-                if midi_value is not None:
-                    progress = midi_value / 127.0
-                    if icon.progress != progress:
-                        icon.set_progress(progress)
+                    midi_value = None
+                    if isinstance(icon.object, AnalogMidiControl):
+                        ac = icon.object
+                        bound = (
+                            ac.parameter is not None
+                            and not self.handler.hardware.is_external(ac)
+                            and self.handler.current is not None
+                            and self.handler.current.control_for(ac.parameter) is ac
+                        )
+                        midi_value = ac.bar_midi_value() if bound else as_midi_value(ac.last_read)
+                    elif isinstance(icon.object, EncoderController):
+                        enc = icon.object
+                        midi_value = (
+                            enc.bar_midi_value() if enc.parameter is not None else self.handler.encoder_fallback(enc)
+                        )
+                    elif isinstance(icon.object, BlendMode):
+                        ic = icon.object.input_controller
+                        input_ctrl = ic.controlled_input if ic is not None else None
+                        if ic is not None and input_ctrl is not None:
+                            position = ic.normalized_position()
+                            midi_value = int(position * 127)
+
+                            stops = ic.stops
+                            closest_stop = min(stops, key=lambda s: abs(s.position - position))
+                            snapshot_name = self.handler.current.presets.get(closest_stop.snapshot_index, "")
+                            if snapshot_name and snapshot_name != icon.text:
+                                icon.set_text(snapshot_name)
+                        else:
+                            logging.warning("BlendMode icon has no associated input controller")
+
+                    if midi_value is not None:
+                        progress = midi_value / 127.0
+                        if icon.progress != progress:
+                            icon.set_progress(progress)
 
     def _poll_capture_socket(self):
         self._capture_check_tick += 1
