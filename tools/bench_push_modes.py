@@ -204,7 +204,9 @@ def main():
     p.add_argument("--h", type=int, default=18, help="widget height px")
     p.add_argument("--frames", type=int, default=400)
     p.add_argument("--fps", type=float, default=100.0, help="loop rate to simulate")
-    p.add_argument("--baud", type=int, default=24_000_000)
+    p.add_argument("--baud", type=int, default=66_666_667,
+               help="requested clock; pistompcore asks for this, "
+                    "which the Pi 5 rounds to 50MHz")
     args = p.parse_args()
 
     try:
@@ -235,7 +237,8 @@ def main():
         rects.append(Box(x, y, min(x + args.w, 320), min(y + args.h, 240)))
 
     print(f"{args.rects} rect(s) of {args.w}x{args.h}, {args.frames} frames "
-          f"at {args.fps:g}Hz, {args.baud/1e6:.0f}MHz\n")
+          f"at {args.fps:g}Hz, {args.baud/1e6:.1f}MHz requested -> "
+          f"{lcd.baudrate/1e6:.1f}MHz actual\n")
     print(f"{'mode':9} {'ms/frame':>9} {'max':>7} {'writes/s':>9} "
           f"{'KB/s':>8} {'spi irq/s':>10} {'dma irq/s':>10} {'ctxt/s':>8}")
 
