@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [v3.4.1] - 2026-12-14
+### Changed
+- The boot splash keeps animating while pi-Stomp loads, instead of freezing on "Loading pedalboard". pi-Stomp now takes the LCD while the splash is still running, and waits for any frame in progress to finish.
+
 ## [v3.4.0] - 2026-12-13
 ### Added
 - Metronome: a click that follows the transport's tempo and time signature, with the downbeat accented. It runs in its own JACK client and sums directly onto the playback outputs, so the master volume does not change its level; mute does. Toggle it on the Metronome row in the Audio & MIDI menu; while it is on, Tweak1 trims its level (long-press resets it) and the level persists across reboots. The Audio & MIDI toolbar tile shows a metronome icon while the click is enabled and the transport is rolling.
