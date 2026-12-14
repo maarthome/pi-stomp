@@ -10,6 +10,8 @@ overhead is worth under three strategies:
                                                             inline budget)
     window    rects pushed separately, but CASET/PASET
               skipped when the address window repeats      (cheaper push)
+    both      coalesced *and* window-cached - the union box
+              repeats frame to frame, so the cache hits
 
 Window caching only pays when the *same* rect is pushed twice running, so run
 it both ways and compare:
@@ -151,13 +153,13 @@ def union(boxes):
 
 def run(mode, lcd, surf, rects, frames, period):
     stock = lcd.disp._block
-    if mode == "window":
+    if mode in ("window", "both"):
         lcd.disp._block = make_window_cached_block(stock, lcd)
 
     counter = CountingOs()
     lcd_mod.os = counter
 
-    pushes = [union(rects)] if mode == "coalesce" else rects
+    pushes = [union(rects)] if mode in ("coalesce", "both") else rects
 
     for _ in range(3):                       # warm up, settle the window
         for b in pushes:
@@ -242,7 +244,7 @@ def main():
     print(f"{'mode':9} {'ms/frame':>9} {'max':>7} {'writes/s':>9} "
           f"{'KB/s':>8} {'spi irq/s':>10} {'dma irq/s':>10} {'ctxt/s':>8}")
 
-    for mode in ("current", "coalesce", "window"):
+    for mode in ("current", "coalesce", "window", "both"):
         r = run(mode, lcd, surf, rects, args.frames, 1.0 / args.fps)
         print(f"{r['mode']:9} {r['ms_med']:9.3f} {r['ms_max']:7.2f} "
               f"{r['writes_s']:9.0f} {r['kb_s']:8.1f} {r['spi_s']:10.0f} "
