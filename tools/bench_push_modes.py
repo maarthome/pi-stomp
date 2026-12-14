@@ -92,26 +92,28 @@ class CountingOs:
         return getattr(os, name)
 
 
-def make_window_cached_block(original):
-    """_block_fast with CASET/PASET suppressed when the window repeats.
+def make_window_cached_block(original, lcd):
+    """_block with CASET/PASET suppressed when the address window repeats.
 
-    The panel keeps its address window until it is changed, and RAMWR rewinds
-    the pointer to the window origin - so an identical rect needs the data
-    write alone.
+    The panel keeps its window until it is changed, and RAMWR rewinds the
+    pointer to the window origin - so an identical rect needs the data write
+    alone. `original` is the bound method taken off the instance: __init__
+    does `self.disp._block = self._block_fast`, so patching the class would
+    miss an already-constructed display.
     """
     last = {"win": None}
 
-    def _block(self, x0, y0, x1, y1, data=None):
+    def _block(x0, y0, x1, y1, data=None):
         if data is None:
             last["win"] = None
-            return original(self, x0, y0, x1, y1, data)
+            return original(x0, y0, x1, y1, data)
 
         win = (x0, y0, x1, y1)
         if win != last["win"]:
             last["win"] = win
-            return original(self, x0, y0, x1, y1, data)
+            return original(x0, y0, x1, y1, data)
 
-        disp = self.disp
+        disp = lcd.disp
         spi_dev = disp.spi_device
         spi = spi_dev.spi
         cs = spi_dev.chip_select
@@ -148,9 +150,9 @@ def union(boxes):
 
 
 def run(mode, lcd, surf, rects, frames, period):
-    stock = lcd_mod.LcdIli9341._block_fast
+    stock = lcd.disp._block
     if mode == "window":
-        lcd_mod.LcdIli9341._block_fast = make_window_cached_block(stock)
+        lcd.disp._block = make_window_cached_block(stock, lcd)
 
     counter = CountingOs()
     lcd_mod.os = counter
@@ -180,7 +182,7 @@ def run(mode, lcd, surf, rects, frames, period):
     irq1, ctx1 = irq_counts(), ctxt_switches()
 
     lcd_mod.os = os
-    lcd_mod.LcdIli9341._block_fast = stock
+    lcd.disp._block = stock
 
     return {
         "mode": mode,
@@ -243,7 +245,7 @@ def main():
               f"{r['writes_s']:9.0f} {r['kb_s']:8.1f} {r['spi_s']:10.0f} "
               f"{r['dma_s']:10.0f} {r['ctx_s']:8.0f}")
 
-    print("\nwrites/s is the honest one: six of every seven carry no pixels.")
+    print("\nwrites/s is the honest one: five of every six carry no pixels.")
     print("spi irq/s is system-wide, so keep other SPI traffic quiet while this runs.")
 
 
