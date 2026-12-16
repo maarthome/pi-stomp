@@ -268,19 +268,26 @@ class Menu(Dialog):
             self._scroll_anchor = now       # a stalled menu restarts, never jumps
         self._scroll_seen = now
 
+        # `gone` is how far the group has travelled on the current leg. Out, a
+        # row moves from 0 and parks at its own end; back, it leaves its end at
+        # the same instant as every other row and parks at 0. Clamping only the
+        # outbound leg would hold a short row still while the long one caught
+        # up, so the return looked staggered.
         t = (now - self._scroll_anchor) % period
+        outbound = True
         if t < lead.pause_start_sec:
-            offset = 0.0
+            gone = 0.0
         elif t < lead.pause_start_sec + travel:
-            offset = (t - lead.pause_start_sec) * lead.pixels_per_second
+            gone = (t - lead.pause_start_sec) * lead.pixels_per_second
         elif t < lead.pause_start_sec + travel + lead.pause_end_sec:
-            offset = float(span)
+            gone = float(span)
         else:
-            back = t - lead.pause_start_sec - travel - lead.pause_end_sec
-            offset = span - back * lead.pixels_per_second
+            outbound = False
+            gone = (t - lead.pause_start_sec - travel - lead.pause_end_sec) * lead.pixels_per_second
 
         for w in rows:
-            w.apply_scroll(int(offset))
+            reach = w.scroll_span()
+            w.apply_scroll(int(min(reach, gone) if outbound else max(0.0, reach - gone)))
 
     def selected_label(self) -> str | None:
         """Label key of the row under the cursor. Menus that rebuild in place
