@@ -682,6 +682,21 @@ class ScrollingText(TextWidget):
             self.scroll_offset = new_offset
             self.refresh()
 
+    def scroll_span(self) -> int:
+        """How far this row can travel before its tail is flush; 0 if it fits."""
+        if self.cached_text_image is None:
+            self._render_text_to_cache()
+        return max(0, self.cached_text_width - self._scroll_hroom())
+
+    def apply_scroll(self, offset: int) -> None:
+        """Position driven from outside, so several rows can move as one. Each
+        row stops at its own end rather than being stretched to a common one;
+        same speed everywhere reads as one motion, different speeds do not."""
+        offset = max(0, min(self.scroll_span(), int(offset)))
+        if offset != self.scroll_offset:
+            self.scroll_offset = offset
+            self.refresh()
+
     def _clear_cache_and_restart(self) -> None:
         self.cached_text_image = None
         self.scroll_offset = 0

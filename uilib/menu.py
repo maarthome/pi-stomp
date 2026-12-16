@@ -15,6 +15,8 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with pi-stomp.  If not, see <https://www.gnu.org/licenses/>.
 
+import time
+
 from dataclasses import dataclass
 from typing import Any, Callable, Sequence
 
@@ -149,6 +151,9 @@ class Menu(Dialog):
         # Typed mirror of the `data` attribute stashed on each row widget, so
         # readers don't have to getattr their way back to the source item.
         self._row_items: dict[object, MenuItem] = {}
+        self._scroll_key: tuple[int, ...] = ()
+        self._scroll_anchor: float | None = None
+        self._scroll_seen: float = 0.0
         super(Menu, self).__init__(width=0, height=0, **kwargs)
 
         # Create item widgets
@@ -228,15 +233,54 @@ class Menu(Dialog):
 
     @override
     def tick(self) -> None:
-        """Drive the row marquees. Dialog.tick is a no-op, so without this the
-        rows never move; only the panel on top of the stack is ticked, so a
-        buried menu costs nothing."""
+        """Move every overflowing row as one.
+
+        Rows share a clock and a speed; the travel is set by the longest name,
+        and a shorter row simply stops when its own tail is flush. Each row on
+        its own timer is unreadable. Dialog.tick is a no-op, so without this
+        nothing moves; only the panel on top of the stack is ticked, so a
+        buried menu costs nothing.
+        """
         super().tick()
         if not self.scrolling_rows:
             return
-        for widget in self._row_items:
-            if isinstance(widget, ScrollingText):
-                widget.tick()
+        rows = [w for w in self._row_items if isinstance(w, ScrollingText)]
+        if not rows:
+            return
+
+        key = tuple(id(w) for w in rows)
+        if key != self._scroll_key:          # menu rebuilt - start over
+            self._scroll_key = key
+            self._scroll_anchor = None
+
+        span = max((w.scroll_span() for w in rows), default=0)
+        if span <= 0:
+            for w in rows:
+                w.apply_scroll(0)
+            return
+
+        lead = rows[0]
+        travel = span / lead.pixels_per_second
+        period = lead.pause_start_sec + travel + lead.pause_end_sec + travel
+
+        now = time.monotonic()
+        if self._scroll_anchor is None or now - self._scroll_seen > 0.25:
+            self._scroll_anchor = now       # a stalled menu restarts, never jumps
+        self._scroll_seen = now
+
+        t = (now - self._scroll_anchor) % period
+        if t < lead.pause_start_sec:
+            offset = 0.0
+        elif t < lead.pause_start_sec + travel:
+            offset = (t - lead.pause_start_sec) * lead.pixels_per_second
+        elif t < lead.pause_start_sec + travel + lead.pause_end_sec:
+            offset = float(span)
+        else:
+            back = t - lead.pause_start_sec - travel - lead.pause_end_sec
+            offset = span - back * lead.pixels_per_second
+
+        for w in rows:
+            w.apply_scroll(int(offset))
 
     def selected_label(self) -> str | None:
         """Label key of the row under the cursor. Menus that rebuild in place
