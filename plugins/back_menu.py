@@ -31,6 +31,9 @@ from uilib.text import TextWidget
 class BackMenu(Menu):
     """`highlight` is the label of one row drawn black on white."""
 
+    # Model and IR names routinely outrun the row; scroll them all.
+    scrolling_rows = True
+
     def __init__(self, *args, highlight: str | None = None, **kwargs) -> None:
         self._highlight = highlight
         super().__init__(*args, **kwargs)

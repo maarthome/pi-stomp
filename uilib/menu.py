@@ -18,13 +18,15 @@
 from dataclasses import dataclass
 from typing import Any, Callable, Sequence
 
+from typing_extensions import override
+
 from uilib.box import Box
 from uilib.config import Config
 from uilib.dialog import Dialog
 from uilib.glyphs import BadgeGlyph
 from uilib.misc import InputEvent, TextHAlign, get_text_size, trace
 from uilib.rich_text import RichTextWidget, Segment, TextSeg
-from uilib.text import Button, TextWidget
+from uilib.text import Button, ScrollingText, TextWidget
 
 
 DEFAULT_WIDTH = 240
@@ -116,7 +118,14 @@ class Menu(Dialog):
     """A pop-up menu panel with lines of text to select.
 
     `items` is a list of `MenuItem` tuples; the first element is the label.
+
+    `scrolling_rows` marquees any row whose label is wider than its box, so a
+    menu of long filenames stays readable. Off by default: a row in motion is a
+    dirty rect every tick.
     """
+
+    scrolling_rows: bool = False
+
     def __init__(self, items: list[MenuItem], font=None,
                  width: int | None = None, max_height: int | None = None,
                  text_halign: TextHAlign = TextHAlign.CENTRE,
@@ -197,11 +206,13 @@ class Menu(Dialog):
             # selection-rectangle inset and lifts the text. Pass the inset that the
             # other rows compute, to keep one baseline down the menu.
             inset = self.sel_width if disabled else None
-            w: TextWidget | RichTextWidget = TextWidget(
+            kind = ScrollingText if self.scrolling_rows and badge is None else TextWidget
+            extra = {"scroll_unselected": True} if kind is ScrollingText else {}
+            w: TextWidget | RichTextWidget = kind(
                 box=b, text_halign=self.text_halign, font=self.font,
                 text=text, badge=badge, parent=self, action=self._item_action,
                 h_margin=inset, v_margin=inset,
-                fgnd_color=DISABLED_FG if disabled else self.fgnd_color)
+                fgnd_color=DISABLED_FG if disabled else self.fgnd_color, **extra)
         else:
             # Rich rows ignore `selected` for now — the checkmark prefix
             # only makes sense on string labels.
@@ -214,6 +225,18 @@ class Menu(Dialog):
         if not disabled:
             self.add_sel_widget(w)
         return w
+
+    @override
+    def tick(self) -> None:
+        """Drive the row marquees. Dialog.tick is a no-op, so without this the
+        rows never move; only the panel on top of the stack is ticked, so a
+        buried menu costs nothing."""
+        super().tick()
+        if not self.scrolling_rows:
+            return
+        for widget in self._row_items:
+            if isinstance(widget, ScrollingText):
+                widget.tick()
 
     def selected_label(self) -> str | None:
         """Label key of the row under the cursor. Menus that rebuild in place

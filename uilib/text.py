@@ -572,12 +572,16 @@ class ScrollingText(TextWidget):
         pixels_per_second: float = 50.0,
         pause_start_sec: float = 2.0,
         pause_end_sec: float = 1.0,
+        scroll_unselected: bool = False,
         **kwargs,
     ):
         super().__init__(**kwargs)
         self.pixels_per_second: float = pixels_per_second
         self.pause_start_sec: float = pause_start_sec
         self.pause_end_sec: float = pause_end_sec
+        # A menu of long filenames wants every overflowing row moving, not just
+        # the one under the cursor.
+        self.scroll_unselected: bool = scroll_unselected
 
         # Scrolling state — position is a deterministic f(now - anchor).
         self.scroll_offset: int = 0
@@ -624,7 +628,7 @@ class ScrollingText(TextWidget):
 
     @override
     def set_selected(self, selected: bool) -> None:
-        if not selected:
+        if not selected and not self.scroll_unselected:
             self._snap_home(refresh=False)
         super().set_selected(selected)
 
@@ -641,7 +645,10 @@ class ScrollingText(TextWidget):
         if self.cached_text_image is None:
             self._render_text_to_cache()
 
-        if not self.selected or not self.visible or not self._should_scroll():
+        if not self.visible or not self._should_scroll():
+            self._snap_home()
+            return
+        if not self.selected and not self.scroll_unselected:
             self._snap_home()
             return
 
