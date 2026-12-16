@@ -5,10 +5,14 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- On a Pi 5, first boot now sets the bootloader to power off fully on halt (`POWER_OFF_ON_HALT=1`). The script that does it was not executable, so first boot skipped it and a halted pi-Stomp stayed in standby.
 
-## [v3.4.1] - 2026-12-14
+## [v3.4.1] - 2026-12-16
 ### Changed
 - The boot splash keeps animating while pi-Stomp loads, instead of freezing on "Loading pedalboard". pi-Stomp now takes the LCD while the splash is still running, and waits for any frame in progress to finish.
+- The Wi-Fi menu is now "Wi-Fi & Bluetooth", in the menu title and in the toolbar label.
+- Loading a board with blend snapshots no longer jumps to its first blend snapshot. The board opens on the snapshot it was saved with.
 
 ## [v3.4.0] - 2026-12-13
 ### Added
