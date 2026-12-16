@@ -33,6 +33,7 @@ import os
 import shutil
 import sys
 import tempfile
+import warnings
 
 DEFAULT_TARGET = "/opt/pistomp/venvs/mod-ui/lib/python3.11/site-packages/mod/webserver.py"
 BACKUP_SUFFIX = ".pistomp-orig"
@@ -127,7 +128,11 @@ def patch(target: str, check_only: bool) -> int:
         shutil.copy2(target, backup)
 
     patched = source.replace(ANCHOR_CALL, PATCHED_CALL).replace(ANCHOR_CLASS, HELPER + ANCHOR_CLASS)
-    compile(patched, target, "exec")  # never leave MOD-UI unimportable
+    with warnings.catch_warnings():
+        # MOD-UI's own source raises SyntaxWarning (an unescaped regex); not ours to fix,
+        # and it would print on every deploy.
+        warnings.simplefilter("ignore")
+        compile(patched, target, "exec")  # never leave MOD-UI unimportable
     _write(target, patched)
     print(f"patched: {target}  (backup at {backup})")
     return 10
