@@ -64,6 +64,17 @@ else
     ssh "${TARGET}" "rm -f ${REMOTE_DIR}/.deployed-version"
 fi
 
+# MOD-UI is its own package, so an upgrade of it reverts this; reapply every deploy.
+echo "==> MOD-UI symlink patch"
+patch_rc=0
+ssh "${TARGET}" "python3 ${REMOTE_DIR}/tools/patch_modui_symlinks.py" || patch_rc=$?
+case "${patch_rc}" in
+    0)  ;;
+    10) echo "==> Restarting mod-ui"
+        ssh "${TARGET}" 'sudo systemctl restart mod-ui' ;;
+    *)  echo "    MOD-UI left untouched (exit ${patch_rc}); the web GUI will not see linked folders" ;;
+esac
+
 echo "==> Restarting mod-ala-pi-stomp"
 ssh "${TARGET}" 'sudo systemctl restart mod-ala-pi-stomp'
 
