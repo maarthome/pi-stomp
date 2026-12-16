@@ -28,6 +28,51 @@ exposes Surge XT's controls as LV2 patch properties, which this display edits di
 | Skip a repeated address window | `uilib/lcd_ili9341.py` (`_block_fast`, `_last_window`) | The panel keeps its address window until it is changed, and `RAM_WRITE` rewinds the pointer to the window origin — so a push of the same rect needs the data write alone. Four of the six `os.write`s a push makes are CASET/PASET. Worthless on its own when several different rects move per frame, but once the tick coalesces into one union box that box repeats frame after frame and the cache hits every time. Invalidated by `clear()`, by the `data is None` path that falls through to Adafruit's `_block`, and at construction. |
 | Bench for the above | `tools/bench_push_modes.py` (new) | Drives the real panel at a simulated 100 Hz under four strategies — `current`, `coalesce`, `window`, `both` — reporting ms/frame, `os.write`s/s, KB/s, SPI and DMA interrupts/s and context switches/s. `--rects N` sets how many widgets move per frame, which is what decides whether coalescing or the window cache carries the win. Needs the LCD free (stop the service) and the venv python: `SDL_VIDEODRIVER=dummy /opt/pistomp/venvs/pi-stomp/bin/python tools/bench_push_modes.py --rects 4`. |
 
+## How the code gets onto the pedal
+
+Four places hold code, and two of them write to the same directory:
+
+| Where | What | Written by |
+|---|---|---|
+| `~/git/maarthome/pi-stomp` on the dev Pi | the only git checkout, branch `My_Changes` | you, and `git pull` |
+| `/opt/pistomp/pi-stomp` on the pedal | the running fork - no git here at all | `deploy.sh` (rsync), **and** the `pi-stomp` .deb |
+| `/opt/pistomp/venvs/pi-stomp` | the service's python venv | the `pi-stomp` .deb |
+| `/opt/pistomp/venvs/mod-ui` | MOD-UI, a separate package | the `mod-ui` .deb |
+
+The trap is row two. `apt upgrade` of `pi-stomp` installs into `/opt/pistomp/pi-stomp`, the same
+tree `deploy.sh` rsyncs into - so a package upgrade silently replaces this fork with stock
+pi-Stomp. The display loses the file browser, the Surge and Shortcircuit screens, everything.
+Nothing warns you; the pedal just behaves like a fresh one.
+
+So packages always go first, deploy always goes last. `update.sh` does exactly that:
+
+1. ssh to the pedal, `apt-get update && apt-get -y upgrade` (this is where MOD-UI moves too)
+2. merge `upstream/main` into `My_Changes`
+3. `uv sync`
+4. `pyright` and the full test suite, as a gate - a failure stops the run before anything deploys
+5. `./deploy.sh`
+
+```
+tmux new -A -s build
+```
+
+```
+cd ~/git/maarthome/pi-stomp && git pull && git status --short && ./update.sh
+```
+
+`update.sh` refuses a dirty tree, hence the `git status`. `--no-packages` skips step 1,
+`--no-merge` step 2, `--no-tests` step 4.
+
+**The System menu's "Updates and Recovery"** starts the `pistomp-recovery` service, which lives in
+the `pi-gen-pistomp` image rather than in this repo. It takes the normal stack down to do its work.
+Whatever it refreshes, if it touches the `pi-stomp` package then `/opt/pistomp/pi-stomp` is stock
+afterwards - so follow it with `./update.sh --no-packages`, which merges, gates and redeploys
+without repeating the apt step.
+
+**MOD-UI is a separate package** in its own venv. It is not this fork and `deploy.sh` never touches
+it, so any local change to it (see the symlink note below, if we make one) is reverted by its next
+upgrade and has to be reapplied.
+
 ### LCD push cost
 
 Measured on the pedal (Pi 5, SPI 50 MHz actual — `pistompcore.py` asks for 66.67 MHz and the RP1 divides 200 MHz
