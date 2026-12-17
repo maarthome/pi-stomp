@@ -74,6 +74,14 @@ _MIN_WINDOW_W = 240
 
 _BADGE_TWEAK1 = BadgeGlyph("1")
 
+# Only ToobAmp plugins get the Presets button.
+_TOOB_URI_PREFIX = "http://two-play.com/plugins/toob"
+
+
+def _is_toob(plugin: Plugin) -> bool:
+    return bool(plugin.uri) and str(plugin.uri).startswith(_TOOB_URI_PREFIX)
+
+
 _ROW_H = 24
 _NAME_MARGIN = 4
 _NAME_BADGE_GAP = 2  # between the left-column badge and the name text
@@ -553,7 +561,7 @@ class ParameterWindow(PluginWindow[None]):
         is_empty = self._is_empty()
         list_area_h = _ROW_H if is_empty else len(list_params) * _ROW_H
         # a plugin that comes with presets gets a Presets button above Back / Bypass / Reset
-        has_presets = bool(self.handler.plugin_presets(self.plugin))
+        has_presets = _is_toob(self.plugin) and bool(self.handler.plugin_presets(self.plugin))
         presets_h = BTN_H + BTN_GAP if has_presets else 0
         btn_area_h = presets_h + BTN_H + BTN_GAP * 2
         total_content_h = ring_area_h + list_area_h + btn_area_h
