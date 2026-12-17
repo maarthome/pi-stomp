@@ -60,6 +60,7 @@ from uilib.glyphs.badge import BadgeGlyph
 from uilib.glyphs.bar import READOUT_COLOR, TRACK_COLOR, paint_bar
 from uilib.misc import INACTIVE_SHADE, InputEvent, color_for_param, get_text_size, shade_color
 from uilib.menu import MenuItem
+from uilib.text import Button
 from uilib.widget import Widget
 
 # ── layout constants ──────────────────────────────────────────────────────────
@@ -551,7 +552,10 @@ class ParameterWindow(PluginWindow[None]):
         list_params = self._list_params()
         is_empty = self._is_empty()
         list_area_h = _ROW_H if is_empty else len(list_params) * _ROW_H
-        btn_area_h = BTN_H + BTN_GAP * 2
+        # a plugin that comes with presets gets a Presets button above Back / Bypass / Reset
+        has_presets = bool(self.handler.plugin_presets(self.plugin))
+        presets_h = BTN_H + BTN_GAP if has_presets else 0
+        btn_area_h = presets_h + BTN_H + BTN_GAP * 2
         total_content_h = ring_area_h + list_area_h + btn_area_h
         needs_scroll = total_content_h > cb.height
 
@@ -602,6 +606,20 @@ class ParameterWindow(PluginWindow[None]):
         btn_y = ring_area_h + list_area_h + BTN_GAP
         _, btn_text_h = get_text_size("Bypass", self._btn_font)
         btn_v_margin = max(0, (BTN_H - btn_text_h) // 2)
+        if has_presets:
+            self._btn_presets: Button | None = Button(
+                box=Box.xywh(BTN_GAP, btn_y, cb.width - 2 * BTN_GAP, BTN_H),
+                text="Presets",
+                font=self._btn_font,
+                v_margin=btn_v_margin,
+                outline_radius=4,
+                parent=content_container,
+                action=lambda *_: self._open_presets(),
+            )
+            content_container.add_sel_widget(self._btn_presets)
+            btn_y += presets_h
+        else:
+            self._btn_presets = None
         self._btn_back, self._btn_bypass, self._btn_reset = build_bottom_row(
             parent=content_container,
             width=cb.width,
@@ -656,6 +674,30 @@ class ParameterWindow(PluginWindow[None]):
             w.set_bypassed(bypassed)
         for w in self._list_rows:
             w.set_bypassed(bypassed)
+
+    def _open_presets(self) -> None:
+        """The plugin's presets, bundle and saved, as a list; picking one loads it through mod-ui."""
+        lcd = self.handler.lcd
+        if lcd is None:
+            return
+        presets = self.handler.plugin_presets(self.plugin, refresh=True)
+        if not presets:
+            return
+        items: list[MenuItem] = [(label, self._load_preset, uri) for label, uri in presets]
+        lcd.pstack.push_panel(
+            BackMenu(
+                title="Presets",
+                items=items,
+                auto_destroy=True,
+                max_width=180,
+                max_height=200,
+                auto_dismiss=True,
+                action=lambda _event, item: item[1](item[2]),
+            )
+        )
+
+    def _load_preset(self, uri: str) -> None:
+        self.handler.load_plugin_preset(self.plugin, uri)
 
     def open_selection_dialog(self, parameter: Parameter) -> bool:
         """A file property opens its folders; everything else takes the generic dialog."""

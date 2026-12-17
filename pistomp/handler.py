@@ -123,6 +123,11 @@ class Handler(InputSink):
         """(label, uri) of the presets the user saved for this plugin in mod-ui."""
         raise NotImplementedError()
 
+    def plugin_presets(self, plugin: "Plugin", refresh: bool = False) -> list[tuple[str, str]]:
+        """(label, uri) of every preset of this plugin: the ones in its bundle and the saved ones.
+        Empty when the handler cannot say."""
+        return []
+
     def load_plugin_preset(self, plugin: "Plugin", preset_uri: str) -> bool:
         """Load a saved plugin preset through mod-ui."""
         raise NotImplementedError()

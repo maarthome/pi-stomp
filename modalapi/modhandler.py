@@ -1525,6 +1525,27 @@ class Modhandler(Handler):
         presets = json.loads(resp.text).get("presets") or []
         return [(str(p["label"]), str(p["uri"])) for p in presets if p.get("path")]
 
+    def plugin_presets(self, plugin: Plugin, refresh: bool = False) -> list[tuple[str, str]]:
+        """Every preset mod-ui lists for the plugin: bundle (factory) presets and saved ones.
+
+        The list is kept per plugin type, because the plugin window asks for it every time it opens; the
+        Presets menu asks again (`refresh`), so a preset saved in the web GUI in the meantime shows up."""
+        if plugin.uri is None:
+            return []
+        cache: dict[str, list[tuple[str, str]]] = self.__dict__.setdefault("_plugin_presets_cache", {})
+        if not refresh and plugin.uri in cache:
+            return cache[plugin.uri]
+        resp = self._rest_get(self.root_uri + "effect/get_non_cached?uri=" + urllib.parse.quote(plugin.uri))
+        if resp is None or resp.status_code != 200:
+            return cache.get(plugin.uri, [])
+        try:
+            presets = json.loads(resp.text).get("presets") or []
+        except ValueError:
+            return cache.get(plugin.uri, [])
+        result = [(str(p["label"]), str(p["uri"])) for p in presets if p.get("uri") and p.get("label")]
+        cache[plugin.uri] = result
+        return result
+
     def load_plugin_preset(self, plugin: Plugin, preset_uri: str) -> bool:
         url = f"{self.root_uri}effect/preset/load/graph/{plugin.instance_id}?uri={urllib.parse.quote(preset_uri)}"
         resp = self._rest_get(url)
