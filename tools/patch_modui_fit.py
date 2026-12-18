@@ -23,7 +23,12 @@ and centres on the bounding box of all plugins (never beyond MOD-UI's own maximu
 zoom), and calls it
 
   * about a third of a second after a pedalboard has loaded, and
-  * when the F key is pressed (not while typing, not with Ctrl/Alt/Meta).
+  * when the F key is pressed (not while typing, not with Ctrl/Alt/Meta), and
+  * when the fit button next to the zoom buttons is clicked.
+
+The button also switches auto-fit on and off (remembered in the browser). While on,
+the board refits itself whenever plugins are added, removed or moved, or the window
+is resized, never while a mouse button is held.
 
 MOD-UI is its own package; an upgrade reverts this, so deploy.sh reapplies it. The
 browser caches the script by version, so reload the page with Ctrl+F5.
@@ -44,7 +49,8 @@ SEARCH = ("/opt/pistomp/mod-ui/html/js/pedalboard.js",
           "/opt/pistomp/venvs/mod-ui/lib/python*/site-packages/**/html/js/pedalboard.js",
           "/usr/share/mod/html/js/pedalboard.js")
 BACKUP_SUFFIX = ".pistomp-orig"
-MARKER = "pistomp: fit the pedalboard"
+OLD_MARKER = "pistomp: fit the pedalboard"
+MARKER = "pistomp: fit the pedalboard v2"
 
 ANCHOR_METHOD = "    zoomIn: function () {"
 ANCHOR_KEY = "        // TELEPORT_KEY splits whatever the pointer is on. Never while typing, and never\n"
@@ -54,8 +60,8 @@ ANCHOR_LOAD = """                if (! self.pedalboard('fitToWindow')) {
                 ourCallback()
 """
 
-METHOD = """    // pistomp: fit the pedalboard. Zooms and centres on the bounding box of all plugins.
-    fitContent: function (duration) {
+METHOD = """    // pistomp: fit the pedalboard v2. Zooms and centres on the bounding box of all plugins.
+    fitContent: function (duration, onlyIfChanged) {
         var self = $(this)
         var plugins = self.data('plugins')
         var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
@@ -76,8 +82,13 @@ METHOD = """    // pistomp: fit the pedalboard. Zooms and centres on the boundin
         if (x0 === Infinity) {
             return false
         }
-        var pad = 40
         var parent = self.parent()
+        var sig = [x0, y0, x1, y1, parent.width(), parent.height()].join(',')
+        if (onlyIfChanged && sig === self.data('fitSig')) {
+            return false
+        }
+        self.data('fitSig', sig)
+        var pad = 40
         var scale = Math.min(parent.width() / (x1 - x0 + 2 * pad), parent.height() / (y1 - y0 + 2 * pad))
         scale = Math.min(self.data('maxScale'), Math.max(self.data('minScale'), scale))
         self.pedalboard('zoom', scale, (x0 + x1) / 2, (y0 + y1) / 2, parent.width() / 2, parent.height() / 2, duration)
@@ -86,7 +97,37 @@ METHOD = """    // pistomp: fit the pedalboard. Zooms and centres on the boundin
 
 """
 
-KEY = """        // pistomp: fit the pedalboard. F zooms to all plugins; never while typing.
+KEY = """        // pistomp: fit the pedalboard v2. F or the fit button zooms to all plugins; the
+        // button's lit state is auto-fit, which refits when the plugins or window change.
+        var fitAuto = true
+        try { fitAuto = localStorage.getItem('pistompAutoFit') !== '0' } catch (err) {}
+        self.data('fitAuto', fitAuto)
+        var fitMouseDown = false
+        $(document).on('mousedown', function () { fitMouseDown = true })
+        $(document).on('mouseup', function () { fitMouseDown = false })
+        var fitButton = $('<div id="pistomp-fit" title="Fit to plugins (F). Lit: auto-fit on; click toggles">')
+        fitButton.css({position: 'absolute', right: '90px', top: 0, width: '45px', height: '45px',
+                       lineHeight: '45px', textAlign: 'center', fontSize: '26px', color: '#fff',
+                       cursor: 'pointer', zIndex: 10, userSelect: 'none'})
+        fitButton.text('\\u2922')
+        var fitPaint = function () {
+            fitButton.css({opacity: self.data('fitAuto') ? 1 : 0.5,
+                           background: self.data('fitAuto') ? '#3a7a3a' : 'transparent'})
+        }
+        fitButton.click(function () {
+            var on = !self.data('fitAuto')
+            self.data('fitAuto', on)
+            try { localStorage.setItem('pistompAutoFit', on ? '1' : '0') } catch (err) {}
+            fitPaint()
+            self.pedalboard('fitContent', 400)
+        })
+        fitPaint()
+        $('#zoom-controllers').parent().append(fitButton)
+        setInterval(function () {
+            if (self.data('fitAuto') && !fitMouseDown) {
+                self.pedalboard('fitContent', 400, true)
+            }
+        }, 700)
         $(document).keydown(function (e) {
             if (e.ctrlKey || e.metaKey || e.altKey || e.which !== 70) {
                 return
@@ -103,7 +144,7 @@ KEY = """        // pistomp: fit the pedalboard. F zooms to all plugins; never w
 LOAD = """                if (! self.pedalboard('fitToWindow')) {
                     self.pedalboard('adapt', true)
                 }
-                setTimeout(function () { self.pedalboard('fitContent', 0) }, 300)
+                setTimeout(function () { if (self.data('fitAuto')) { self.pedalboard('fitContent', 0) } }, 300)
                 ourCallback()
 """
 
@@ -141,6 +182,9 @@ def patch(target, check_only):
         print(f"not found, nothing to do: {target}")
         return 0
     source = _read(target)
+    backup = target + BACKUP_SUFFIX
+    if OLD_MARKER in source and MARKER not in source and not check_only and os.path.exists(backup):
+        source = _read(backup)
     if MARKER in source:
         print(f"already patched: {target}")
         return 0
@@ -152,7 +196,6 @@ def patch(target, check_only):
             print(f"refusing to patch {target}: expected exactly one\n  {anchor.strip().splitlines()[0]}", file=sys.stderr)
             print("MOD-UI's pedalboard.js has changed; the patch needs rewriting.", file=sys.stderr)
             return 2
-    backup = target + BACKUP_SUFFIX
     if not os.path.exists(backup):
         shutil.copy2(target, backup)
     patched = (source.replace(ANCHOR_METHOD, METHOD + ANCHOR_METHOD)
