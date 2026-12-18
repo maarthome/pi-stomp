@@ -75,6 +75,14 @@ case "${patch_rc}" in
     *)  echo "    MOD-UI left untouched (exit ${patch_rc}); the web GUI will not see linked folders" ;;
 esac
 
+echo "==> MOD-UI fit-to-plugins patch"
+fit_rc=0
+ssh "${TARGET}" "python3 ${REMOTE_DIR}/tools/patch_modui_fit.py" || fit_rc=$?
+case "${fit_rc}" in
+    0|10) ;;
+    *)  echo "    MOD-UI left untouched (exit ${fit_rc}); the web GUI will not auto-fit" ;;
+esac
+
 echo "==> Restarting mod-ala-pi-stomp"
 ssh "${TARGET}" 'sudo systemctl restart mod-ala-pi-stomp'
 
