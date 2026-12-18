@@ -50,7 +50,7 @@ SEARCH = ("/opt/pistomp/mod-ui/html/js/pedalboard.js",
           "/usr/share/mod/html/js/pedalboard.js")
 BACKUP_SUFFIX = ".pistomp-orig"
 OLD_MARKER = "pistomp: fit the pedalboard"
-MARKER = "pistomp: fit the pedalboard v2"
+MARKER = "pistomp: fit the pedalboard v3"
 
 ANCHOR_METHOD = "    zoomIn: function () {"
 ANCHOR_KEY = "        // TELEPORT_KEY splits whatever the pointer is on. Never while typing, and never\n"
@@ -60,7 +60,7 @@ ANCHOR_LOAD = """                if (! self.pedalboard('fitToWindow')) {
                 ourCallback()
 """
 
-METHOD = """    // pistomp: fit the pedalboard v2. Zooms and centres on the bounding box of all plugins.
+METHOD = """    // pistomp: fit the pedalboard v3. Zooms and centres on the bounding box of all plugins.
     fitContent: function (duration, onlyIfChanged) {
         var self = $(this)
         var plugins = self.data('plugins')
@@ -97,7 +97,7 @@ METHOD = """    // pistomp: fit the pedalboard v2. Zooms and centres on the boun
 
 """
 
-KEY = """        // pistomp: fit the pedalboard v2. F or the fit button zooms to all plugins; the
+KEY = """        // pistomp: fit the pedalboard v3. F or the fit button zooms to all plugins; the
         // button's lit state is auto-fit, which refits when the plugins or window change.
         var fitAuto = true
         try { fitAuto = localStorage.getItem('pistompAutoFit') !== '0' } catch (err) {}
