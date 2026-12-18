@@ -24,7 +24,7 @@ zoom), and calls it
 
   * about a third of a second after a pedalboard has loaded, and
   * when the F key is pressed (not while typing, not with Ctrl/Alt/Meta), and
-  * when the fit button next to the zoom buttons is clicked.
+  * when the fit button left of the transport (stop/BPM) icon in the bottom bar is clicked.
 
 The button also switches auto-fit on and off (remembered in the browser). While on,
 the board refits itself whenever plugins are added, removed or moved, or the window
@@ -105,10 +105,9 @@ KEY = """        // pistomp: fit the pedalboard v2. F or the fit button zooms to
         var fitMouseDown = false
         $(document).on('mousedown', function () { fitMouseDown = true })
         $(document).on('mouseup', function () { fitMouseDown = false })
-        var fitButton = $('<div id="pistomp-fit" title="Fit to plugins (F). Lit: auto-fit on; click toggles">')
-        fitButton.css({position: 'absolute', right: '90px', top: 0, width: '45px', height: '45px',
-                       lineHeight: '45px', textAlign: 'center', fontSize: '26px', color: '#fff',
-                       cursor: 'pointer', zIndex: 10, userSelect: 'none'})
+        var fitButton = $('<div id="pistomp-fit" class="icon" title="Fit to plugins (F). Lit: auto-fit on; click toggles">')
+        fitButton.css({width: '56px', textAlign: 'center', fontSize: '30px', color: '#fff',
+                       cursor: 'pointer', userSelect: 'none', backgroundImage: 'none', paddingLeft: 0, paddingRight: 0})
         fitButton.text('\\u2922')
         var fitPaint = function () {
             fitButton.css({opacity: self.data('fitAuto') ? 1 : 0.5,
@@ -122,7 +121,7 @@ KEY = """        // pistomp: fit the pedalboard v2. F or the fit button zooms to
             self.pedalboard('fitContent', 400)
         })
         fitPaint()
-        $('#zoom-controllers').parent().append(fitButton)
+        $('#mod-transport-icon').after(fitButton)
         setInterval(function () {
             if (self.data('fitAuto') && !fitMouseDown) {
                 self.pedalboard('fitContent', 400, true)
