@@ -186,7 +186,9 @@ class SurgeWindow(ParameterWindow):
             return
         if not patches:
             lcd.pstack.push_panel(
-                MessageDialog(lcd.pstack, "No patch list. Run build-lv2-pi.sh --deploy on the dev Pi.", title="Surge XT")
+                MessageDialog(
+                    lcd.pstack, "No patch list. Run build-lv2-pi.sh --deploy on the dev Pi.", title="Surge XT"
+                )
             )
             return
         node = _folder_at(patch_tree(patches), path)
@@ -194,7 +196,7 @@ class SurgeWindow(ParameterWindow):
         if path:
             items.append((_UP, self._open_up, path))
         else:
-            items.append(("/" + _MY_PRESETS, self._open_presets, None))
+            items.append(("/" + _MY_PRESETS, self._open_my_presets, None))
         items += [("/" + name, self._open_child, (*path, name)) for name in node.folders]
         items += [(name, self._load_patch, (name, value)) for name, value in node.patches]
         push_menu(lcd, items, path[-1] if path else "Patch")
@@ -213,16 +215,16 @@ class SurgeWindow(ParameterWindow):
         self.handler.parameter_ui_value_commit(parameter, value)
         self._show_loading(name)
 
-    def _open_presets(self, _arg: None) -> None:
+    def _open_my_presets(self, _arg: None) -> None:
         lcd = self.handler.lcd
         if lcd is None:
             return
         presets = self.handler.plugin_user_presets(self.plugin)
         items: list[MenuItem] = [(_UP, self._open_up, ("",))]
-        items += [(label, self._load_preset, (label, uri)) for label, uri in presets]
+        items += [(label, self._load_my_preset, (label, uri)) for label, uri in presets]
         push_menu(lcd, items, _MY_PRESETS)
 
-    def _load_preset(self, args: tuple[str, str]) -> None:
+    def _load_my_preset(self, args: tuple[str, str]) -> None:
         name, uri = args
         self.handler.load_plugin_preset(self.plugin, uri)
         self._show_loading(name)

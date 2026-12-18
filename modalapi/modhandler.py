@@ -155,6 +155,8 @@ class Modhandler(Handler):
         self.homedir = homedir
         self.username = "pistomp"
         self.root_uri = "http://localhost:80/"
+        # Presets per plugin type, filled on first ask; the plugin window asks on every open.
+        self._plugin_presets_cache: dict[str, list[tuple[str, str]]] = {}
         self.settings = Settings.Settings()
         self.software_version = None
         self.build_version = "User build"
@@ -1532,7 +1534,7 @@ class Modhandler(Handler):
         Presets menu asks again (`refresh`), so a preset saved in the web GUI in the meantime shows up."""
         if plugin.uri is None:
             return []
-        cache: dict[str, list[tuple[str, str]]] = self.__dict__.setdefault("_plugin_presets_cache", {})
+        cache = self._plugin_presets_cache
         if not refresh and plugin.uri in cache:
             return cache[plugin.uri]
         resp = self._rest_get(self.root_uri + "effect/get_non_cached?uri=" + urllib.parse.quote(plugin.uri))
