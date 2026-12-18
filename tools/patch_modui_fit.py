@@ -39,7 +39,8 @@ import sys
 import tempfile
 
 DEFAULT_TARGET = "/opt/pistomp/venvs/mod-ui/share/mod/html/js/pedalboard.js"
-SEARCH = ("/opt/pistomp/venvs/mod-ui/share/mod/html/js/pedalboard.js",
+SEARCH = ("/opt/pistomp/mod-ui/html/js/pedalboard.js",
+          "/opt/pistomp/venvs/mod-ui/share/mod/html/js/pedalboard.js",
           "/opt/pistomp/venvs/mod-ui/lib/python*/site-packages/**/html/js/pedalboard.js",
           "/usr/share/mod/html/js/pedalboard.js")
 BACKUP_SUFFIX = ".pistomp-orig"
@@ -126,12 +127,13 @@ def _write(path, text):
         raise
 
 
-def find_target():
+def find_targets():
+    found = []
     for pattern in SEARCH:
-        hits = sorted(glob.glob(pattern, recursive=True))
-        if hits:
-            return hits[0]
-    return DEFAULT_TARGET
+        for hit in sorted(glob.glob(pattern, recursive=True)):
+            if hit not in found:
+                found.append(hit)
+    return found or [DEFAULT_TARGET]
 
 
 def patch(target, check_only):
@@ -177,8 +179,9 @@ def main():
     parser.add_argument("--check", action="store_true", help="report, change nothing")
     parser.add_argument("--restore", action="store_true", help="put the stock file back")
     args = parser.parse_args()
-    target = args.target or find_target()
-    return restore(target) if args.restore else patch(target, args.check)
+    targets = [args.target] if args.target else find_targets()
+    codes = [restore(t) if args.restore else patch(t, args.check) for t in targets]
+    return 2 if 2 in codes else 10 if 10 in codes else 0
 
 
 if __name__ == "__main__":
