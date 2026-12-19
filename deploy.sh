@@ -52,6 +52,7 @@ rsync -az --delete \
     --exclude='typings' \
     --exclude='.deployed-version' \
     --exclude='.git' --exclude='.gitignore' --exclude='tests' \
+    --exclude='debian' --exclude='build.sh' \
     --exclude='setup' --exclude='*.md' --exclude='*.yml' --exclude='*.yaml' \
     --exclude='*.json' --exclude='*.toml' --exclude='*.lock' \
     --filter='protect .git-meta' \
