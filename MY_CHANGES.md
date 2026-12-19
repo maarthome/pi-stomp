@@ -107,13 +107,21 @@ horizontal sliders; an empty `pinned_params=()` means no rings at all.
 ### Get and deploy
 
 ```
-cd ~/git
+cd ~/git/maarthome
 git clone https://github.com/maarthome/pi-stomp.git
 cd pi-stomp
 git checkout My_Changes
 git remote add upstream https://github.com/TreeFallSound/pi-stomp.git
-./deploy.sh            # rsync to /home/pistomp/pi-stomp on the pi-Stomp, restarts mod-ala-pi-stomp
+./deploy-pi-stomp.sh   # rsync to /home/pistomp/pi-stomp on the pi-Stomp, restarts mod-ala-pi-stomp
 ```
+
+`build-pi-stomp.sh` and `deploy-pi-stomp.sh` are the uniform pair every repo under
+`~/git/maarthome/` has: no arguments means all devices this repo supports (here only the
+pi-Stomp), and `-?` lists the options, with the install paths in the deploy one. Both are
+thin: there is nothing to compile, so `build-pi-stomp.sh` does `uv sync`, `pyright` and
+`pytest`, and `deploy-pi-stomp.sh` calls upstream's `deploy.sh`, which keeps the rsync
+exclude list, the version stamp and the MOD-UI patches in one place and current. Running
+`./deploy.sh` directly still works and does the same thing.
 
 `deploy.sh` overwrites the source on the device (`--delete`); do not edit files there. Logs:
 
