@@ -19,8 +19,8 @@
 
 The one window for any plugin without a bespoke panel. Pinned params render as
 arc rings, the rest as a scrollable text list. Pinning is declared, not coded —
-``PluginCustomization.pinned_params``; with none declared a heuristic pins the
-first few continuous params.
+``PluginCustomization.pinned_params``; with none declared there are no rings and
+every parameter is a horizontal slider.
 
 Ports the plugin exposes but no UI should paint (``Plugin.visible_parameters``)
 never appear in either.
