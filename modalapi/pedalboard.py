@@ -30,14 +30,13 @@ from common.parameter import (
     MidiCC,
     Parameter,
     PortInfo,
-    ScalePoint,
     Symbol,
     json_default,
 )
 import modalapi.plugin as Plugin
 from modalapi.connections import Connection, build_connection
-from modalapi.user_files import list_user_files
 from modalapi.plugin_customization import Customizer, PluginCustomization, default_customizer
+from modalapi.user_files import read_saved_paths
 
 
 # mod-ui addresses pedalboard-level transport controls through a pseudo-instance
@@ -53,6 +52,24 @@ ROLLING_SYMBOL = Symbol(":rolling")
 # mod-ui's defaults when the TTL carries no ranges (utils_lilv.cpp).
 _BPM_RANGE = (20.0, 280.0)
 _BPB_RANGE = (1.0, 16.0)
+
+
+def _patch_parameters(
+    customization: PluginCustomization, plugin_info: dict | None, instance_id: str
+) -> dict[Symbol, Parameter]:
+    """The declared patch properties as parameters, at their defaults until the
+    plugin's patch_set values arrive. They lead the plugin's list, ahead of its ports."""
+    bundles = [str(b) for b in (plugin_info or {}).get("bundles") or []]
+    parameters: dict[Symbol, Parameter] = {}
+    for pp in customization.patch_params:
+        info = PortInfo(symbol=pp.symbol, name=pp.label, ranges={"minimum": 0.0, "maximum": 1.0, "default": pp.default})
+        if pp.enum_fn is not None:
+            scale_points = pp.enum_fn(bundles)
+            if scale_points:
+                info["properties"] = [TTL_ENUMERATION]
+                info["scalePoints"] = scale_points
+        parameters[pp.symbol] = Parameter(info, pp.default, None, instance_id, patch_uri=pp.uri)
+    return parameters
 
 
 def _bypass_info() -> PortInfo:
@@ -100,59 +117,6 @@ def _control_inputs(plugin_info: dict | None) -> list[PortInfo] | None:
         return (plugin_info or {})["ports"]["control"]["input"]
     except (KeyError, TypeError):
         return None
-
-
-def _patch_parameters(
-    customization: PluginCustomization, plugin_info: dict | None, instance_id: str
-) -> dict[Symbol, Parameter]:
-    """The declared patch properties as parameters, at their defaults until the
-    plugin's patch_set values arrive. They lead the plugin's list, ahead of its ports."""
-    bundles = [str(b) for b in (plugin_info or {}).get("bundles") or []]
-    parameters: dict[Symbol, Parameter] = {}
-    for pp in customization.patch_params:
-        info = PortInfo(symbol=pp.symbol, name=pp.label, ranges={"minimum": 0.0, "maximum": 1.0, "default": pp.default})
-        if pp.enum_fn is not None:
-            scale_points = pp.enum_fn(bundles)
-            if scale_points:
-                info["properties"] = [TTL_ENUMERATION]
-                info["scalePoints"] = scale_points
-        parameters[pp.symbol] = Parameter(info, pp.default, None, instance_id, patch_uri=pp.uri)
-    return parameters
-
-
-_ATOM_PATH = "http://lv2plug.in/ns/ext/atom#Path"
-
-
-def _file_parameters(plugin_info: dict | None, instance_id: str, root_uri: str) -> dict[Symbol, Parameter]:
-    """Every atom:Path property as an enumeration over the user files mod-ui
-    indexes for its declared file types. The value is an index into
-    ``path_choices``; the scale points show the basenames. These trail the
-    plugin's list, after its ports."""
-    parameters: dict[Symbol, Parameter] = {}
-    for prop in (plugin_info or {}).get("parameters") or []:
-        if not isinstance(prop, dict) or prop.get("type") != _ATOM_PATH:
-            continue
-        uri = prop.get("uri")
-        if not isinstance(uri, str):
-            continue
-        files = sorted(
-            list_user_files(root_uri, [t for t in prop.get("fileTypes") or [] if isinstance(t, str)]),
-            key=lambda f: f.basename.lower(),
-        )
-        if not files:
-            continue
-        symbol = Symbol(uri.rsplit("#", 1)[-1])
-        info = PortInfo(
-            symbol=symbol,
-            name=prop.get("label") or symbol,
-            ranges={"minimum": 0.0, "maximum": float(len(files) - 1), "default": 0.0},
-            properties=[TTL_ENUMERATION],
-            scalePoints=[ScalePoint(label=f.basename, value=float(i)) for i, f in enumerate(files)],
-        )
-        parameters[symbol] = Parameter(
-            info, 0.0, None, instance_id, patch_uri=uri, path_choices=tuple(f.fullname for f in files)
-        )
-    return parameters
 
 
 class Pedalboard:
@@ -278,11 +242,7 @@ class Pedalboard:
                 n_int = None
 
             customization = self._customizer(plugin_uri, self.bundle, n_int)
-            parameters = {
-                **_patch_parameters(customization, plugin_info, instance_id),
-                **parameters,
-                **_file_parameters(plugin_info, instance_id, self.root_uri),
-            }
+            parameters = {**_patch_parameters(customization, plugin_info, instance_id), **parameters}
 
             inst = Plugin.Plugin(
                 instance_id,
@@ -293,6 +253,8 @@ class Pedalboard:
                 customization=customization,
                 instance_number=n_int,
             )
+            if n_int is not None:
+                inst.restore_saved_files(read_saved_paths(plugin_info, self.bundle, n_int))
             inst.canvas_x = float(pb_plugin.get("x", 0.0))
             inst.canvas_y = float(pb_plugin.get("y", 0.0))
             instance_to_info[instance_id] = plugin_info
@@ -313,7 +275,7 @@ class Pedalboard:
         # Capture snapshot of all parameter values for Reset
         for plugin in self.plugins:
             plugin.pedalboard_snapshot = {
-                sym: float(p.value) for sym, p in plugin.parameters.items() if p.patch_uri is None
+                sym: float(p.value) for sym, p in plugin.parameters.items()
             }
 
         self.transport_plugin = self._build_transport_plugin(info.get("timeInfo"))
@@ -405,11 +367,7 @@ class Pedalboard:
         # effect-N/effect.ttl. A protocol change (include the instance number
         # on the wire) would let us pass the bundle + number to the customizer.
         customization = self._customizer(uri)
-        parameters = {
-            **_patch_parameters(customization, info, instance_id),
-            **parameters,
-            **_file_parameters(info, instance_id, self.root_uri),
-        }
+        parameters = {**_patch_parameters(customization, info, instance_id), **parameters}
         inst = Plugin.Plugin(instance_id, parameters, info, category, uri=uri, customization=customization)
         inst.canvas_x = x
         inst.canvas_y = y

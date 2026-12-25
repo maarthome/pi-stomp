@@ -18,8 +18,8 @@
 from __future__ import annotations
 
 import json
+import os
 import re
-import urllib.parse
 from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING
@@ -28,6 +28,7 @@ from common.color import RectBorder
 from common.parameter import BYPASS_SYMBOL, Parameter, Symbol, json_default
 from common.param_source import ParamSink
 from modalapi.plugin_customization import PluginCustomization, PluginExtraData
+from modalapi.user_files import FileProperty, file_properties
 from pistomp.controller import Controller
 
 if TYPE_CHECKING:
@@ -70,6 +71,11 @@ class Plugin:
         if extra_data is not None:
             c = replace(c, extra_data=extra_data)
         self.customization: PluginCustomization = c
+        self.file_properties: tuple[FileProperty, ...] = file_properties(info)
+        # Property URI -> path, as mod-ui last reported it, and as the board was saved.
+        self.file_paths: dict[str, str] = {}
+        self.saved_file_paths: dict[str, str] = {}
+        self._file_observers: list[Callable[[], None]] = []
 
     @property
     def extra_data(self) -> PluginExtraData | None:
@@ -153,13 +159,6 @@ class Plugin:
         param = next((p for p in self.parameters.values() if p.patch_uri == uri), None)
         if param is None:
             return False
-        if param.path_choices:
-            # mod-host may echo the path percent-encoded, as the effect TTL holds it.
-            for candidate in (raw, urllib.parse.unquote(raw)):
-                if candidate in param.path_choices:
-                    param.reconcile(float(param.path_choices.index(candidate)))
-                    return True
-            return False
         try:
             value = float(raw)
         except ValueError:
@@ -178,6 +177,38 @@ class Plugin:
         def _unsub() -> None:
             for u in unsubs:
                 u()
+
+        return _unsub
+
+    def restore_saved_files(self, paths: dict[str, str]) -> None:
+        """Seed the paths a saved board holds. One it leaves out is not necessarily
+        empty: some plugins save their files in a form only they can read."""
+        self.file_paths = dict(paths)
+        self.saved_file_paths = dict(paths)
+
+    def reconcile_file_path(self, uri: str, path: str) -> None:
+        """Adopt mod-ui's path. The first one heard counts as saved when the board had none."""
+        # Plugins spell "no file" their own way; Ratatouille reports "None".
+        if not os.path.isabs(path):
+            path = ""
+        self.saved_file_paths.setdefault(uri, path)
+        self.set_file_path(uri, path)
+
+    def set_file_path(self, uri: str, path: str) -> None:
+        """Record a path, and notify observers if it changed."""
+        previous = self.file_paths.get(uri, "")
+        self.saved_file_paths.setdefault(uri, previous)
+        self.file_paths[uri] = path
+        if path != previous:
+            for cb in list(self._file_observers):
+                cb()
+
+    def subscribe_files(self, cb: Callable[[], None]) -> Callable[[], None]:
+        self._file_observers.append(cb)
+
+        def _unsub() -> None:
+            if cb in self._file_observers:
+                self._file_observers.remove(cb)
 
         return _unsub
 
