@@ -39,8 +39,21 @@ DEFAULT_TARGET = "/opt/pistomp/venvs/mod-ui/lib/python3.11/site-packages/mod/web
 BACKUP_SUFFIX = ".pistomp-orig"
 MARKER = "_pistomp_walk"
 
-ANCHOR_CALL = "            for root, dirs, files in os.walk(os.path.join(USER_FILES_DIR, datadir)):"
-PATCHED_CALL = "            for root, dirs, files in _pistomp_walk(os.path.join(USER_FILES_DIR, datadir)):"
+# MOD-UI has written this walk two ways: the older one inlines the join, the one
+# in 3.4.2 assigns basepath first. Each variant is anchored with the line above it
+# so it cannot match the other os.walk calls in the file (zip import, HTML digest).
+ANCHOR_VARIANTS = (
+    (
+        "            for root, dirs, files in os.walk(os.path.join(USER_FILES_DIR, datadir)):",
+        "            for root, dirs, files in _pistomp_walk(os.path.join(USER_FILES_DIR, datadir)):",
+    ),
+    (
+        "            basepath = os.path.join(USER_FILES_DIR, datadir)\n"
+        "            for root, dirs, files in os.walk(basepath):",
+        "            basepath = os.path.join(USER_FILES_DIR, datadir)\n"
+        "            for root, dirs, files in _pistomp_walk(basepath):",
+    ),
+)
 ANCHOR_CLASS = "class FilesList(JsonRequestHandler):"
 
 HELPER = '''def _pistomp_walk(top):
@@ -115,10 +128,14 @@ def patch(target: str, check_only: bool) -> int:
         print(f"not patched: {target}")
         return 10
 
-    if source.count(ANCHOR_CALL) != 1:
-        print(f"refusing to patch {target}: expected exactly one\n  {ANCHOR_CALL.strip()}", file=sys.stderr)
+    found = [(a, b) for a, b in ANCHOR_VARIANTS if source.count(a) == 1]
+    if len(found) != 1:
+        print(f"refusing to patch {target}: no single known FilesList walk", file=sys.stderr)
+        for a, _ in ANCHOR_VARIANTS:
+            print(f"  tried: {a.splitlines()[-1].strip()} ({source.count(a)} matches)", file=sys.stderr)
         print("MOD-UI's FilesList has changed; the patch needs rewriting.", file=sys.stderr)
         return 2
+    anchor_call, patched_call = found[0]
     if source.count(ANCHOR_CLASS) != 1:
         print(f"refusing to patch {target}: no unique '{ANCHOR_CLASS}'", file=sys.stderr)
         return 2
@@ -127,7 +144,7 @@ def patch(target: str, check_only: bool) -> int:
     if not os.path.exists(backup):
         shutil.copy2(target, backup)
 
-    patched = source.replace(ANCHOR_CALL, PATCHED_CALL).replace(ANCHOR_CLASS, HELPER + ANCHOR_CLASS)
+    patched = source.replace(anchor_call, patched_call).replace(ANCHOR_CLASS, HELPER + ANCHOR_CLASS)
     with warnings.catch_warnings():
         # MOD-UI's own source raises SyntaxWarning (an unescaped regex); not ours to fix,
         # and it would print on every deploy.
