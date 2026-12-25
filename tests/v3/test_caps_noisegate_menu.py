@@ -25,6 +25,8 @@ from common.contexts import (
 )
 from modalapi.parameter import Parameter
 from modalapi.plugin import Plugin
+from modalapi.plugin_customization import PinnedParam, PluginCustomization
+from plugins.parameter_window import _discrete_formatter
 from pistomp.controller import Controller
 from pistomp.footswitch import Footswitch
 from pistomp.input.event import EncoderEvent
@@ -272,6 +274,15 @@ def _enum_param(
     )
 
 
+def _pins(params: dict[Symbol, Parameter], *symbols: str) -> tuple[PinnedParam, ...]:
+    """The rings _heuristic_slots would have built. Sliders are this fork's
+    default, so a test that is about ring rendering pins them by hand."""
+    return tuple(
+        PinnedParam(Symbol(sym), params[Symbol(sym)].name, _discrete_formatter(params[Symbol(sym)]))
+        for sym in symbols
+    )
+
+
 def test_discrete_types_pin_as_rings(v3_system: SystemFixture, nav_handler, snapshot):
     """Discrete params pin as rings showing their picked label: a contiguous
     enum (mode) and a toggle (boost, green On/Off ring). Rotating cycles them."""
@@ -297,7 +308,14 @@ def test_discrete_types_pin_as_rings(v3_system: SystemFixture, nav_handler, snap
             "mix",
         ),
     }
-    plugin = Plugin("mix", params, {}, "Utility")
+    # Sliders are this fork's default, so the rings under test are pinned by hand.
+    plugin = Plugin(
+        "mix",
+        params,
+        {},
+        "Utility",
+        customization=PluginCustomization(pinned_params=_pins(params, "gain", "mode", "boost")),
+    )
     plugin.pedalboard_snapshot = {sym: float(p.value or 0.0) for sym, p in params.items()}
 
     handler.current.pedalboard.plugins = [plugin]
@@ -353,7 +371,10 @@ def test_discrete_list_rows_on_overflow(v3_system: SystemFixture, nav_handler, s
             "mix",
         ),
     }
-    plugin = Plugin("mix", params, {}, "Utility")
+    plugin = Plugin(
+        "mix", params, {}, "Utility",
+        customization=PluginCustomization(pinned_params=_pins(params, "a1", "a2", "a3", "a4")),
+    )
     plugin.pedalboard_snapshot = {sym: float(p.value or 0.0) for sym, p in params.items()}
 
     handler.current.pedalboard.plugins = [plugin]

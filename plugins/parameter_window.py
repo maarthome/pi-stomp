@@ -19,8 +19,8 @@
 
 The one window for any plugin without a bespoke panel. Pinned params render as
 arc rings, the rest as a scrollable text list. Pinning is declared, not coded —
-``PluginCustomization.pinned_params``; with none declared a heuristic pins the
-first few continuous params.
+``PluginCustomization.pinned_params``; with none declared nothing is pinned and
+every parameter is a horizontal slider.
 
 Ports the plugin exposes but no UI should paint (``Plugin.visible_parameters``)
 never appear in either.
@@ -571,13 +571,15 @@ class ParameterWindow(PluginWindow[None]):
     def build_slots(self) -> Sequence[PinnedParam]:
         """Return pinned slots. Override in subclasses for custom pinning.
 
-        Default: read ``pinned_params`` from customization, or heuristic
-        (first up-to-4 continuous params in sorted order).
+        Default: ``pinned_params`` from customization; a plugin that declares
+        none gets no rings, every parameter is a horizontal slider. Upstream
+        pins the first four dial-like params instead (``_heuristic_slots``,
+        still used by ``tools/plugin_rings.py``'s ``first4`` mode).
         """
         pinned = self.plugin.customization.pinned_params
         if pinned is not None:
             return pinned
-        return self._heuristic_slots()
+        return []
 
     @staticmethod
     def _is_dial_enum(param: Parameter) -> bool:
