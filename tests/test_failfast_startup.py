@@ -2,6 +2,8 @@
 
 import json
 from pathlib import Path
+import threading
+from collections.abc import Callable
 from unittest.mock import patch, MagicMock
 
 import pytest
@@ -28,6 +30,24 @@ def _data_dir(tmp_path: Path) -> Path:
     data_dir.mkdir()
     (data_dir / "last.json").write_text(json.dumps({"pedalboard": "/path/to/rig.pedalboard"}))
     return data_dir
+
+
+def _sleep_recorder() -> tuple[list[float], Callable[..., None]]:
+    """Record only the calling thread's sleeps.
+
+    ``patch("modalapi.modhandler.time.sleep")`` sets the attribute on the stdlib
+    time module, so it intercepts every thread alive during the block, not only
+    this one. A leaked worker's 1ms backoff landing in the record failed these
+    assertions at random.
+    """
+    mine = threading.current_thread()
+    slept: list[float] = []
+
+    def record(duration: float, *_args: object, **_kwargs: object) -> None:
+        if threading.current_thread() is mine:
+            slept.append(duration)
+
+    return slept, record
 
 
 def _reset_modhandler_singleton():
@@ -131,6 +151,8 @@ def test_load_pedalboards_waits_for_cold_mod_ui(tmp_path):
     _reset_modhandler_singleton()
     data_dir = _data_dir(tmp_path)
 
+    slept, record_sleep = _sleep_recorder()
+
     with (
         patch("pistomp.httpclient.get") as mock_get,
         patch("pistomp.httpclient.post", return_value=MagicMock(status_code=200, text="{}")),
@@ -139,7 +161,7 @@ def test_load_pedalboards_waits_for_cold_mod_ui(tmp_path):
         patch("modalapi.wifi.WifiManager"),
         patch("subprocess.check_output", return_value=b"SystemState=running"),
         patch("modalapi.modhandler.AsyncWebSocketBridge", return_value=MagicMock()),
-        patch("modalapi.modhandler.time.sleep") as mock_sleep,
+        patch("modalapi.modhandler.time.sleep", side_effect=record_sleep),
     ):
         mock_get.return_value = MagicMock(status_code=200, text="{}")
         handler = Modhandler(MagicMock(), str(PROJECT_ROOT), data_dir=str(data_dir))
@@ -162,13 +184,15 @@ def test_load_pedalboards_waits_for_cold_mod_ui(tmp_path):
         assert calls["n"] == 3
         assert [pb.bundle for pb in handler.pedalboard_list] == ["/path/to/first.pedalboard"]
         # Front-loaded backoff: two refusals cost 0.5s, not 2s.
-        assert [c.args[0] for c in mock_sleep.call_args_list] == [0.25, 0.25]
+        assert slept == [0.25, 0.25]
 
 
 def test_load_pedalboards_still_exits_when_mod_ui_never_comes_up(tmp_path):
     """The retry budget is bounded — a genuinely dead mod-ui must still fail fast."""
     _reset_modhandler_singleton()
     data_dir = _data_dir(tmp_path)
+
+    slept, record_sleep = _sleep_recorder()
 
     with (
         patch("pistomp.httpclient.get") as mock_get,
@@ -178,7 +202,7 @@ def test_load_pedalboards_still_exits_when_mod_ui_never_comes_up(tmp_path):
         patch("modalapi.wifi.WifiManager"),
         patch("subprocess.check_output", return_value=b"SystemState=running"),
         patch("modalapi.modhandler.AsyncWebSocketBridge", return_value=MagicMock()),
-        patch("modalapi.modhandler.time.sleep") as mock_sleep,
+        patch("modalapi.modhandler.time.sleep", side_effect=record_sleep),
     ):
         mock_get.return_value = MagicMock(status_code=200, text="{}")
         handler = Modhandler(MagicMock(), str(PROJECT_ROOT), data_dir=str(data_dir))
@@ -197,7 +221,7 @@ def test_load_pedalboards_still_exits_when_mod_ui_never_comes_up(tmp_path):
             handler.load_pedalboards()
 
         assert attempts["n"] == len(STARTUP_REST_BACKOFF_S) + 1
-        assert [c.args[0] for c in mock_sleep.call_args_list] == list(STARTUP_REST_BACKOFF_S)
+        assert slept == list(STARTUP_REST_BACKOFF_S)
         assert sum(STARTUP_REST_BACKOFF_S) == 4.0
 
 
