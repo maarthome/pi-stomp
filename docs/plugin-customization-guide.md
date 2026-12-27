@@ -52,8 +52,7 @@ class PluginCustomization:
     tile_active_color: tuple[int, int, int] | None = None
     tile_border: RectBorder | None = None
     extra_data: PluginExtraData | None = None
-    param_roles: dict[Symbol, ParamRole] = {}          # edit-math classification
-    pinned_params: tuple[PinnedParam, ...] | None = None  # arc rings; None = no rings
+    pinned_params: tuple[PinnedParam, ...] | None = None  # arc rings; None = heuristic
     hidden_params: frozenset[Symbol] = frozenset()     # ports no UI may paint
     control_label_fn: Callable[[Parameter], str] | None = None  # live label for a bound control
 ```
@@ -123,7 +122,7 @@ register(
 )
 ```
 
-`PinnedParam(symbol, label, display_fn=None)`. Colour is derived from the param's unit at render time, not declared. Declare no `pinned_params` and the window shows every parameter as a horizontal slider.
+`PinnedParam(symbol, label, display_fn=None)`. Colour is derived from the param's unit at render time, not declared. Declare no `pinned_params` and a heuristic pins the first few continuous params.
 
 ### Hiding redundant ports
 
@@ -174,9 +173,7 @@ All glyphs live in `uilib/glyphs/`, render to SRCALPHA pygame surfaces, and are 
 | `PillGlyph` | `pill.py` | Rounded-rect badge with label | Status badges |
 | `RoundedRectGlyph` | `rounded_rect.py` | Filled rounded rect, per-side border | Plugin tiles, buttons |
 | `SignalBarsGlyph` | `signal_bars.py` | Cellphone-style signal bars | WiFi status |
-| `SpinnerGlyph` | `spinner.py` | Tape-reel spinner | Loading indicators |
 | `EthernetCableGlyph` | `ethernet_cable.py` | RJ45 plug silhouette | Ethernet status |
-| `KeycapCornerGlyph` | `keycap_corner.py` | Top-left rounded corner arc | Footswitch keycap outlines |
 
 Most glyphs cache their surface factory with `@lru_cache` so repeated renders with the same parameters share one surface.
 
