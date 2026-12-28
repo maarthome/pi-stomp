@@ -1,7 +1,7 @@
 """The Presets row on a Toob plugin's parameter window.
 
-A Toob plugin that ships LV2 presets gets a "Presets" button above
-Back / Bypass / Reset; pressing it lists the presets and picking one loads it
+A Toob plugin that ships LV2 presets gets a "Presets" row at the top of its
+list; pressing it lists the presets and picking one loads it
 through mod-ui. This file is deliberately separate from upstream's tests: the
 row has twice been dropped while resolving a parameter_window.py conflict in
 upstream's favour, and a file upstream does not have cannot be lost that way.
@@ -64,8 +64,8 @@ def test_toob_plugin_with_presets_gets_the_row(v3_system: SystemFixture):
     with patch.object(type(handler), "plugin_presets", return_value=PRESETS):
         _open(v3_system, TOOB_ML_URI)
         window = _window(v3_system)
-        assert window._btn_presets is not None
-        assert window._btn_presets.text == "Presets"
+        assert window._preset_row is not None
+        assert window.chosen_preset_label() == ""
 
 
 def test_picking_a_preset_loads_it(v3_system: SystemFixture):
@@ -76,15 +76,16 @@ def test_picking_a_preset_loads_it(v3_system: SystemFixture):
     ):
         plugin = _open(v3_system, TOOB_ML_URI)
         window = _window(v3_system)
-        window._load_preset(PRESETS[1][1])
+        window._load_preset(PRESETS[1])
         mock_load.assert_called_once_with(plugin, PRESETS[1][1])
+        assert window.chosen_preset_label() == "Crunch"
 
 
 def test_toob_plugin_without_presets_has_no_row(v3_system: SystemFixture):
     handler = v3_system.handler
     with patch.object(type(handler), "plugin_presets", return_value=[]):
         _open(v3_system, TOOB_ML_URI)
-        assert _window(v3_system)._btn_presets is None
+        assert _window(v3_system)._preset_row is None
 
 
 def test_other_vendors_never_get_the_row(v3_system: SystemFixture):
@@ -92,5 +93,5 @@ def test_other_vendors_never_get_the_row(v3_system: SystemFixture):
     handler = v3_system.handler
     with patch.object(type(handler), "plugin_presets", return_value=PRESETS) as mock_presets:
         _open(v3_system, NOT_TOOB_URI)
-        assert _window(v3_system)._btn_presets is None
+        assert _window(v3_system)._preset_row is None
         mock_presets.assert_not_called()

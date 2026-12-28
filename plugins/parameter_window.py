@@ -63,7 +63,6 @@ from uilib.arc_dial import ArcDialWidget, dial_box_size
 from uilib.glyphs.badge import BadgeGlyph
 from uilib.glyphs.bar import READOUT_COLOR, TRACK_COLOR, paint_bar
 from uilib.menu import MenuItem
-from uilib.text import Button
 from uilib.misc import INACTIVE_SHADE, InputEvent, color_for_param, get_text_size, shade_color, truncate_middle
 from uilib.widget import Widget
 
@@ -511,6 +510,46 @@ class _FileRow(Widget):
         )
 
 
+class _PresetRow(Widget):
+    """The plugin's LV2 presets as a row at the top of the list. CLICK opens them.
+
+    The right-hand name is the preset picked since this window's plugin was
+    loaded; mod-ui does not tell us which preset a plugin booted with, so it
+    reads "None" until one is chosen rather than guessing.
+    """
+
+    def __init__(self, *, box: Box, owner: ParameterWindow, font, value_font, parent: Widget) -> None:
+        self._owner = owner
+        self._font = font
+        self._value_font = value_font
+        super().__init__(box=box, parent=parent, action=lambda *_: self._owner.open_presets())
+
+    def _draw_erase(self, ctx) -> None:
+        ctx.draw_rectangle(ctx.bounds, fill=self.bkgnd_color)
+
+    def _draw(self, ctx) -> None:
+        shade = INACTIVE_SHADE if self._owner.plugin.is_bypassed() else 1.0
+        label = "Presets"
+        label_w, label_h = get_text_size(label, self._font)
+        ctx.draw_text(
+            (_NAME_MARGIN, (ctx.height - label_h) // 2),
+            label,
+            font=self._font,
+            fill=shade_color((255, 255, 255), shade),
+        )
+        name = self._owner.chosen_preset_label() or "None"
+        room = ctx.width - _NAME_MARGIN - label_w - _FILE_NAME_GAP - _RIGHT_MARGIN
+        name = truncate_middle(name, self._value_font, room)
+        name_w, _ = get_text_size(name, self._value_font)
+        _, line_h = get_text_size("", self._value_font)
+        ctx.draw_text(
+            (ctx.width - _RIGHT_MARGIN - name_w, (ctx.height - line_h) // 2),
+            name,
+            font=self._value_font,
+            fill=shade_color(READOUT_COLOR, shade),
+        )
+
+
 class _EmptyRow(Widget):
     """Placeholder when every port is pinned, bypass, or hidden. Never added to
     the container's sel-widget list — there is nothing here to select."""
@@ -570,6 +609,9 @@ class ParameterWindow(PluginWindow[None]):
         self._title_font = cfg.get_font("default_title")
         self._btn_font = cfg.get_font("small")
 
+        self._chosen_preset = ""
+        self._preset_row: _PresetRow | None = None
+
         scheme = scheme_for_category(plugin.category)
 
         Dialog.__init__(
@@ -585,26 +627,9 @@ class ParameterWindow(PluginWindow[None]):
         self.content_box = Box.xywh(0, BTN_GAP, w, h - BTN_H - 2 * BTN_GAP)
         self.build_widgets()
 
-        footer_y = self.content_box.y1 + BTN_GAP
         _, btn_text_h = get_text_size("Bypass", self._btn_font)
         btn_v_margin = max(0, (BTN_H - btn_text_h) // 2)
-        if self._has_presets():
-            presets_row = ContainerWidget(box=Box.xywh(0, footer_y, w, BTN_H), parent=self)
-            self._btn_presets: Button | None = Button(
-                box=Box.xywh(BTN_GAP, 0, w - 2 * BTN_GAP, BTN_H),
-                text="Presets",
-                font=self._btn_font,
-                v_margin=btn_v_margin,
-                outline_radius=4,
-                parent=presets_row,
-                action=lambda *_: self._open_presets(),
-            )
-            presets_row.add_sel_widget(self._btn_presets)
-            self.add_sel_widget(self._btn_presets)
-            footer_y += BTN_H + BTN_GAP
-        else:
-            self._btn_presets = None
-        footer = ContainerWidget(box=Box.xywh(0, footer_y, w, BTN_H), parent=self)
+        footer = ContainerWidget(box=Box.xywh(0, self.content_box.y1 + BTN_GAP, w, BTN_H), parent=self)
         self._btn_back, self._btn_bypass, self._btn_reset = build_bottom_row(
             parent=footer,
             width=w,
@@ -686,7 +711,7 @@ class ParameterWindow(PluginWindow[None]):
         list_h = _ROW_H if self._is_empty() else len(list_params) * _ROW_H
         content_h = rows * row_h + len(self._file_properties()) * _ROW_H + list_h + BTN_H + 2 * BTN_GAP
         if self._has_presets():
-            content_h += BTN_H + BTN_GAP
+            content_h += _ROW_H
         if n >= _MAX_PINNED:
             w = self.WIN_W
         else:
@@ -751,7 +776,9 @@ class ParameterWindow(PluginWindow[None]):
         ring_wh, box_h = _slot_box_size()
         ring_area_h = rows * box_h
         file_props = self._file_properties()
-        list_y = ring_area_h + len(file_props) * _ROW_H
+        preset_h = _ROW_H if self._has_presets() else 0
+        rows_y = ring_area_h + preset_h
+        list_y = rows_y + len(file_props) * _ROW_H
         list_params = self._list_params()
         is_empty = self._is_empty()
         list_area_h = _ROW_H if is_empty else len(list_params) * _ROW_H
@@ -781,9 +808,21 @@ class ParameterWindow(PluginWindow[None]):
             self._slot_widgets.append(w)
             content_container.add_sel_widget(w)
 
+        if preset_h:
+            self._preset_row = _PresetRow(
+                box=Box.xywh(0, ring_area_h, cb.width, _ROW_H),
+                owner=self,
+                font=row_font,
+                value_font=value_font,
+                parent=content_container,
+            )
+            content_container.add_sel_widget(self._preset_row)
+        else:
+            self._preset_row = None
+
         for idx, prop in enumerate(file_props):
             file_row = _FileRow(
-                box=Box.xywh(0, ring_area_h + idx * _ROW_H, cb.width, _ROW_H),
+                box=Box.xywh(0, rows_y + idx * _ROW_H, cb.width, _ROW_H),
                 prop=prop,
                 owner=self,
                 font=row_font,
@@ -851,7 +890,11 @@ class ParameterWindow(PluginWindow[None]):
         """A Toob plugin that ships LV2 presets gets a Presets row above the footer."""
         return _is_toob(self.plugin) and bool(self.handler.plugin_presets(self.plugin))
 
-    def _open_presets(self) -> None:
+    def chosen_preset_label(self) -> str:
+        """The preset picked since this plugin was loaded, or empty if none."""
+        return self._chosen_preset
+
+    def open_presets(self) -> None:
         """The plugin's presets as a list; picking one loads it through mod-ui."""
         lcd = self.handler.lcd
         if lcd is None:
@@ -859,7 +902,7 @@ class ParameterWindow(PluginWindow[None]):
         presets = self.handler.plugin_presets(self.plugin, refresh=True)
         if not presets:
             return
-        items: list[MenuItem] = [(label, self._load_preset, uri) for label, uri in presets]
+        items: list[MenuItem] = [(label, self._load_preset, (label, uri)) for label, uri in presets]
         lcd.pstack.push_panel(
             BackMenu(
                 title="Presets",
@@ -872,8 +915,12 @@ class ParameterWindow(PluginWindow[None]):
             )
         )
 
-    def _load_preset(self, uri: str) -> None:
-        self.handler.load_plugin_preset(self.plugin, uri)
+    def _load_preset(self, chosen: tuple[str, str]) -> None:
+        label, uri = chosen
+        if self.handler.load_plugin_preset(self.plugin, uri):
+            self._chosen_preset = label
+            if self._preset_row is not None:
+                self._preset_row.refresh()
 
     def _on_reset(self) -> None:
         for row in self._file_rows:
