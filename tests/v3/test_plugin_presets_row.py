@@ -19,7 +19,7 @@ from tests.types import SystemFixture
 from uilib.misc import InputEvent
 
 TOOB_ML_URI = "http://two-play.com/plugins/toob-ml"
-NOT_TOOB_URI = "http://moddevices.com/plugins/caps/Noisegate"
+OTHER_VENDOR_URI = "http://moddevices.com/plugins/caps/Noisegate"
 PRESETS = [("Clean", f"{TOOB_ML_URI}#clean"), ("Crunch", f"{TOOB_ML_URI}#crunch")]
 
 
@@ -59,7 +59,7 @@ def _window(v3_system: SystemFixture) -> ParameterWindow:
     return panel
 
 
-def test_toob_plugin_with_presets_gets_the_row(v3_system: SystemFixture):
+def test_plugin_with_presets_gets_the_row(v3_system: SystemFixture):
     handler = v3_system.handler
     with patch.object(type(handler), "plugin_presets", return_value=PRESETS):
         _open(v3_system, TOOB_ML_URI)
@@ -81,17 +81,23 @@ def test_picking_a_preset_loads_it(v3_system: SystemFixture):
         assert window.chosen_preset_label() == "Crunch"
 
 
-def test_toob_plugin_without_presets_has_no_row(v3_system: SystemFixture):
+def test_plugin_without_presets_has_no_row(v3_system: SystemFixture):
     handler = v3_system.handler
     with patch.object(type(handler), "plugin_presets", return_value=[]):
         _open(v3_system, TOOB_ML_URI)
         assert _window(v3_system)._preset_row is None
 
 
-def test_other_vendors_never_get_the_row(v3_system: SystemFixture):
-    """The row is Toob-only; nothing else is asked for presets at all."""
+def test_any_vendor_gets_the_row(v3_system: SystemFixture):
+    """Not Toob-only: a plugin from anyone gets the row when it has presets."""
     handler = v3_system.handler
-    with patch.object(type(handler), "plugin_presets", return_value=PRESETS) as mock_presets:
-        _open(v3_system, NOT_TOOB_URI)
+    with patch.object(type(handler), "plugin_presets", return_value=PRESETS):
+        _open(v3_system, OTHER_VENDOR_URI)
+        assert _window(v3_system)._preset_row is not None
+
+
+def test_a_plugin_from_another_vendor_without_presets_has_no_row(v3_system: SystemFixture):
+    handler = v3_system.handler
+    with patch.object(type(handler), "plugin_presets", return_value=[]):
+        _open(v3_system, OTHER_VENDOR_URI)
         assert _window(v3_system)._preset_row is None
-        mock_presets.assert_not_called()

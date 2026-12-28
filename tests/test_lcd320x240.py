@@ -112,6 +112,10 @@ def mock_handler():
     # the Wired Connection row in every wifi-menu snapshot. Pin it off here;
     # tests that exercise the ethernet flow can override per-test.
     handler.ethernet_manager = None
+    # Likewise: a MagicMock would report presets for every plugin and put a
+    # Presets row in each parameter-window snapshot. Tests about the row pin
+    # their own return value.
+    handler.plugin_presets.return_value = []
     handler.bluetooth_manager = None
     handler.bluetooth_status = {}
     handler.audiocard.NAME = "IQaudIO Codec"

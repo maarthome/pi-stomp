@@ -588,6 +588,8 @@ class ParameterWindow(PluginWindow[None]):
     Back/Bypass/Reset footer inherited from ``PluginWindow``.
     """
 
+    _presets: list[tuple[str, str]] = []  # filled in __init__; empty on a bare instance
+
     plugin: Plugin  # narrowing: ParameterWindow is always a Plugin panel
 
     def __init__(
@@ -611,6 +613,7 @@ class ParameterWindow(PluginWindow[None]):
 
         self._chosen_preset = ""
         self._preset_row: _PresetRow | None = None
+        self._presets = handler.plugin_presets(plugin)
 
         scheme = scheme_for_category(plugin.category)
 
@@ -887,8 +890,8 @@ class ParameterWindow(PluginWindow[None]):
         return super().on_event(event)
 
     def _has_presets(self) -> bool:
-        """A Toob plugin that ships LV2 presets gets a Presets row above the footer."""
-        return _is_toob(self.plugin) and bool(self.handler.plugin_presets(self.plugin))
+        """Any plugin mod-ui lists presets for gets the row, whoever made it."""
+        return bool(self._presets)
 
     def chosen_preset_label(self) -> str:
         """The preset picked since this plugin was loaded, or empty if none."""
