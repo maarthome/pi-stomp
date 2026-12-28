@@ -1,0 +1,96 @@
+"""The Presets row on a Toob plugin's parameter window.
+
+A Toob plugin that ships LV2 presets gets a "Presets" button above
+Back / Bypass / Reset; pressing it lists the presets and picking one loads it
+through mod-ui. This file is deliberately separate from upstream's tests: the
+row has twice been dropped while resolving a parameter_window.py conflict in
+upstream's favour, and a file upstream does not have cannot be lost that way.
+"""
+
+from __future__ import annotations
+
+from unittest.mock import patch
+
+from common.parameter import BYPASS_SYMBOL, PortInfo, Symbol
+from modalapi.parameter import Parameter
+from modalapi.plugin import Plugin
+from plugins.parameter_window import ParameterWindow
+from tests.types import SystemFixture
+from uilib.misc import InputEvent
+
+TOOB_ML_URI = "http://two-play.com/plugins/toob-ml"
+NOT_TOOB_URI = "http://moddevices.com/plugins/caps/Noisegate"
+PRESETS = [("Clean", f"{TOOB_ML_URI}#clean"), ("Crunch", f"{TOOB_ML_URI}#crunch")]
+
+
+def _plugin(uri: str) -> Plugin:
+    params = {
+        BYPASS_SYMBOL: Parameter(PortInfo(symbol=BYPASS_SYMBOL, name="bypass"), 0.0, None, "ml"),
+        Symbol("gain"): Parameter(
+            PortInfo(symbol=Symbol("gain"), name="Gain", ranges={"minimum": 0.0, "maximum": 1.0, "default": 0.5}),
+            0.5,
+            None,
+            "ml",
+        ),
+    }
+    plugin = Plugin("ml", params, {}, "Simulator", uri=uri)
+    plugin.pedalboard_snapshot = {sym: float(p.value or 0.0) for sym, p in params.items()}
+    return plugin
+
+
+def _open(v3_system: SystemFixture, uri: str) -> Plugin:
+    handler = v3_system.handler
+    assert handler.current
+    plugin = _plugin(uri)
+    handler.current.pedalboard.plugins = [plugin]
+    handler.current.pedalboard.connections = []
+    handler.lcd.link_data(handler.pedalboard_list, handler.current, v3_system.hw.footswitches)
+    handler.lcd.draw_main_panel()
+    lcd = handler.lcd
+    lcd.main_panel.sel_widget(lcd.w_plugins[0])
+    lcd.main_panel.input_event(InputEvent.LONG_CLICK)
+    handler.poll_lcd_updates()
+    return plugin
+
+
+def _window(v3_system: SystemFixture) -> ParameterWindow:
+    panel = v3_system.handler.lcd.pstack.current
+    assert isinstance(panel, ParameterWindow)
+    return panel
+
+
+def test_toob_plugin_with_presets_gets_the_row(v3_system: SystemFixture):
+    handler = v3_system.handler
+    with patch.object(type(handler), "plugin_presets", return_value=PRESETS):
+        _open(v3_system, TOOB_ML_URI)
+        window = _window(v3_system)
+        assert window._btn_presets is not None
+        assert window._btn_presets.text == "Presets"
+
+
+def test_picking_a_preset_loads_it(v3_system: SystemFixture):
+    handler = v3_system.handler
+    with (
+        patch.object(type(handler), "plugin_presets", return_value=PRESETS),
+        patch.object(type(handler), "load_plugin_preset", return_value=True) as mock_load,
+    ):
+        plugin = _open(v3_system, TOOB_ML_URI)
+        window = _window(v3_system)
+        window._load_preset(PRESETS[1][1])
+        mock_load.assert_called_once_with(plugin, PRESETS[1][1])
+
+
+def test_toob_plugin_without_presets_has_no_row(v3_system: SystemFixture):
+    handler = v3_system.handler
+    with patch.object(type(handler), "plugin_presets", return_value=[]):
+        _open(v3_system, TOOB_ML_URI)
+        assert _window(v3_system)._btn_presets is None
+
+
+def test_other_vendors_never_get_the_row(v3_system: SystemFixture):
+    """The row is Toob-only; nothing else is asked for presets at all."""
+    handler = v3_system.handler
+    with patch.object(type(handler), "plugin_presets", return_value=PRESETS) as mock_presets:
+        _open(v3_system, NOT_TOOB_URI)
+        assert _window(v3_system)._btn_presets is None
+        mock_presets.assert_not_called()

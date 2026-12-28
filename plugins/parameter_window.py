@@ -49,6 +49,7 @@ from modalapi.plugin_customization import PinnedParam
 from modalapi.user_files import FileProperty, Folder, UserFile, same_file
 from pistomp.controller import ControlType
 from pistomp.input.event import ControllerEvent, EncoderEvent
+from plugins.back_menu import BackMenu
 from plugins.chrome import BTN_GAP, BTN_H, MIN_CHROME_WIDTH, build_bottom_row
 from plugins.file_picker import PENDING_COLOR, SETTLE_S
 from uilib.glyphs.circle_handle import paint_circle_handle
@@ -61,6 +62,8 @@ from uilib.dialog import Dialog, DialogDecorator
 from uilib.arc_dial import ArcDialWidget, dial_box_size
 from uilib.glyphs.badge import BadgeGlyph
 from uilib.glyphs.bar import READOUT_COLOR, TRACK_COLOR, paint_bar
+from uilib.menu import MenuItem
+from uilib.text import Button
 from uilib.misc import INACTIVE_SHADE, InputEvent, color_for_param, get_text_size, shade_color, truncate_middle
 from uilib.widget import Widget
 
@@ -532,6 +535,12 @@ class _ScrollContainer(ContainerWidget):
         return 0, movey
 
 
+_TOOB_URI_PREFIX = "http://two-play.com/plugins/toob"
+
+
+def _is_toob(plugin: Plugin) -> bool:
+    return bool(plugin.uri) and str(plugin.uri).startswith(_TOOB_URI_PREFIX)
+
 class ParameterWindow(PluginWindow[None]):
     """Windowed arc-ring + scrollable-list UI for any plugin.
 
@@ -576,14 +585,32 @@ class ParameterWindow(PluginWindow[None]):
         self.content_box = Box.xywh(0, BTN_GAP, w, h - BTN_H - 2 * BTN_GAP)
         self.build_widgets()
 
-        footer = ContainerWidget(box=Box.xywh(0, self.content_box.y1 + BTN_GAP, w, BTN_H), parent=self)
+        footer_y = self.content_box.y1 + BTN_GAP
         _, btn_text_h = get_text_size("Bypass", self._btn_font)
+        btn_v_margin = max(0, (BTN_H - btn_text_h) // 2)
+        if self._has_presets():
+            presets_row = ContainerWidget(box=Box.xywh(0, footer_y, w, BTN_H), parent=self)
+            self._btn_presets: Button | None = Button(
+                box=Box.xywh(BTN_GAP, 0, w - 2 * BTN_GAP, BTN_H),
+                text="Presets",
+                font=self._btn_font,
+                v_margin=btn_v_margin,
+                outline_radius=4,
+                parent=presets_row,
+                action=lambda *_: self._open_presets(),
+            )
+            presets_row.add_sel_widget(self._btn_presets)
+            self.add_sel_widget(self._btn_presets)
+            footer_y += BTN_H + BTN_GAP
+        else:
+            self._btn_presets = None
+        footer = ContainerWidget(box=Box.xywh(0, footer_y, w, BTN_H), parent=self)
         self._btn_back, self._btn_bypass, self._btn_reset = build_bottom_row(
             parent=footer,
             width=w,
             bottom_y=0,
             font=self._btn_font,
-            v_margin=max(0, (BTN_H - btn_text_h) // 2),
+            v_margin=btn_v_margin,
             on_back=lambda *_: self._on_back(),
             on_bypass=lambda *_: self._on_toggle_bypass(),
             on_reset=lambda *_: self._on_reset(),
@@ -658,6 +685,8 @@ class ParameterWindow(PluginWindow[None]):
         list_params = self._list_params()
         list_h = _ROW_H if self._is_empty() else len(list_params) * _ROW_H
         content_h = rows * row_h + len(self._file_properties()) * _ROW_H + list_h + BTN_H + 2 * BTN_GAP
+        if self._has_presets():
+            content_h += BTN_H + BTN_GAP
         if n >= _MAX_PINNED:
             w = self.WIN_W
         else:
@@ -817,6 +846,34 @@ class ParameterWindow(PluginWindow[None]):
             row.step(event.rotations)
             return True
         return super().on_event(event)
+
+    def _has_presets(self) -> bool:
+        """A Toob plugin that ships LV2 presets gets a Presets row above the footer."""
+        return _is_toob(self.plugin) and bool(self.handler.plugin_presets(self.plugin))
+
+    def _open_presets(self) -> None:
+        """The plugin's presets as a list; picking one loads it through mod-ui."""
+        lcd = self.handler.lcd
+        if lcd is None:
+            return
+        presets = self.handler.plugin_presets(self.plugin, refresh=True)
+        if not presets:
+            return
+        items: list[MenuItem] = [(label, self._load_preset, uri) for label, uri in presets]
+        lcd.pstack.push_panel(
+            BackMenu(
+                title="Presets",
+                items=items,
+                auto_destroy=True,
+                max_width=180,
+                max_height=200,
+                auto_dismiss=True,
+                action=lambda _event, item: item[1](item[2]),
+            )
+        )
+
+    def _load_preset(self, uri: str) -> None:
+        self.handler.load_plugin_preset(self.plugin, uri)
 
     def _on_reset(self) -> None:
         for row in self._file_rows:
