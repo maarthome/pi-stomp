@@ -87,7 +87,7 @@ _BAR_THICK = 3  # matches graphic EQ BAR_W / node diameter
 _VALUE_GAP = 5  # between bar and value readout
 _TITLE_BADGE_GAP = 8
 _FILE_NAME_GAP = 10  # between a file row's label and the file name
-_VALUE_W = 42  # fixed value-column width so the bar's right edge doesn't jump
+_VALUE_W = 62  # fixed value-column width so the bar's right edge doesn't jump; fits "20000 Hz"
 
 _EMPTY_LABEL = "No editable parameters"
 
@@ -751,7 +751,10 @@ class ParameterWindow(PluginWindow[None]):
                 get_text_size(self.plugin.customization.param_labels.get(symbol, p.name), font)[0]
                 for symbol, p in list_params
             )
-            w = min(self.WIN_W, max(w, _MIN_ROW_WINDOW_W, widest + 4 + 8 + 72 + 5 + 42 + 4 + 16))
+            w = min(
+                self.WIN_W,
+                max(w, _MIN_ROW_WINDOW_W, widest + 4 + 8 + _BAR_LEN + _VALUE_GAP + _VALUE_W + 4 + 16),
+            )
         if n:
             label_font = Config().get_font("arc_label")
             limit = w // cols - 4
