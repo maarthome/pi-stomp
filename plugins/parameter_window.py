@@ -634,7 +634,6 @@ class ParameterWindow(PluginWindow[None]):
         self._title_font = cfg.get_font("default_title")
         self._btn_font = cfg.get_font("small")
 
-        self._chosen_preset = ""
         self._preset_row: _PresetRow | None = None
         self._presets = handler.plugin_presets(plugin)
 
@@ -920,8 +919,20 @@ class ParameterWindow(PluginWindow[None]):
         return bool(self._presets)
 
     def chosen_preset_label(self) -> str:
-        """The preset picked since this plugin was loaded, or empty if none."""
-        return self._chosen_preset
+        """The preset mod-ui reports as loaded, empty when it reports none.
+
+        mod-ui sends `preset` on load, on pedalboard load, and for every plugin
+        holding one when a client connects, so this is right after a reboot and
+        follows a preset chosen in the web GUI."""
+        uri = self.plugin.preset_uri
+        if not uri:
+            return ""
+        for label, preset_uri in self._presets:
+            if preset_uri == uri:
+                return label
+        # Saved in the web GUI after this window read the list: name it from the
+        # URI rather than claiming no preset is loaded.
+        return uri.rsplit("#", 1)[-1].rsplit("/", 1)[-1]
 
     def open_presets(self) -> None:
         """The plugin's presets as a list; picking one loads it through mod-ui."""
@@ -945,9 +956,10 @@ class ParameterWindow(PluginWindow[None]):
         )
 
     def _load_preset(self, chosen: tuple[str, str]) -> None:
-        label, uri = chosen
+        _, uri = chosen
         if self.handler.load_plugin_preset(self.plugin, uri):
-            self._chosen_preset = label
+            # Paint optimistically; mod-ui's `preset` echo is what finally decides.
+            self.plugin.preset_uri = uri
             if self._preset_row is not None:
                 self._preset_row.refresh()
 

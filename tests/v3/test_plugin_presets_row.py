@@ -14,6 +14,7 @@ from unittest.mock import patch
 from common.parameter import BYPASS_SYMBOL, PortInfo, Symbol
 from modalapi.parameter import Parameter
 from modalapi.plugin import Plugin
+from modalapi.ws_protocol import PluginPresetMessage
 from plugins.parameter_window import ParameterWindow
 from tests.types import SystemFixture
 from uilib.misc import InputEvent
@@ -101,3 +102,47 @@ def test_a_plugin_from_another_vendor_without_presets_has_no_row(v3_system: Syst
     with patch.object(type(handler), "plugin_presets", return_value=[]):
         _open(v3_system, OTHER_VENDOR_URI)
         assert _window(v3_system)._preset_row is None
+
+
+def test_the_row_shows_the_preset_mod_ui_reports(v3_system: SystemFixture):
+    """No pick on the device: mod-ui announces the preset on connect, so the row
+    is right after a reboot too."""
+    handler = v3_system.handler
+    with patch.object(type(handler), "plugin_presets", return_value=PRESETS):
+        plugin = _open(v3_system, TOOB_ML_URI)
+        plugin.preset_uri = PRESETS[0][1]
+        assert _window(v3_system).chosen_preset_label() == "Clean"
+
+
+def test_a_snapshot_change_moves_the_row(v3_system: SystemFixture):
+    """A pedalboard snapshot carries a preset per plugin; mod-ui announces the
+    change with `preset`, and the row follows it."""
+    handler = v3_system.handler
+    with patch.object(type(handler), "plugin_presets", return_value=PRESETS):
+        plugin = _open(v3_system, TOOB_ML_URI)
+        plugin.preset_uri = PRESETS[0][1]
+        window = _window(v3_system)
+        assert window.chosen_preset_label() == "Clean"
+        handler._handle_ws_message(PluginPresetMessage(instance="ml", preset_uri=PRESETS[1][1]))
+        assert plugin.preset_uri == PRESETS[1][1]
+        assert window.chosen_preset_label() == "Crunch"
+
+
+def test_mod_ui_clearing_the_preset_empties_the_row(v3_system: SystemFixture):
+    """mod-ui sends `null` once the plugin's state no longer matches the preset."""
+    handler = v3_system.handler
+    with patch.object(type(handler), "plugin_presets", return_value=PRESETS):
+        plugin = _open(v3_system, TOOB_ML_URI)
+        plugin.preset_uri = PRESETS[0][1]
+        window = _window(v3_system)
+        handler._handle_ws_message(PluginPresetMessage(instance="ml", preset_uri=""))
+        assert plugin.preset_uri == ""
+        assert window.chosen_preset_label() == ""
+
+
+def test_a_preset_saved_after_the_list_was_read_is_named_from_its_uri(v3_system: SystemFixture):
+    handler = v3_system.handler
+    with patch.object(type(handler), "plugin_presets", return_value=PRESETS):
+        plugin = _open(v3_system, TOOB_ML_URI)
+        plugin.preset_uri = "file:///home/pistomp/.lv2/My%20Lead.lv2#MyLead"
+        assert _window(v3_system).chosen_preset_label() == "MyLead"

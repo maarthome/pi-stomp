@@ -214,6 +214,20 @@ class MidiMapMessage:
 
 
 @dataclass
+class PluginPresetMessage:
+    """A plugin's loaded LV2 preset changed (mod-ui's `preset` message).
+
+    mod-ui sends this on preset load, on pedalboard load, and for every plugin
+    holding a preset when a client connects, so it is also how we learn the
+    preset a plugin booted with. `preset_uri` is empty where mod-ui said
+    `null`, which it does once the plugin's state no longer matches the preset.
+    """
+
+    instance: str  # canonical bare form, e.g. "ToobML"
+    preset_uri: str
+
+
+@dataclass
 class UnknownMessage:
     """Message type we don't handle yet."""
 
@@ -240,6 +254,7 @@ WebSocketMessage = Union[
     DisconnectMessage,
     ParamSetMessage,
     MidiMapMessage,
+    PluginPresetMessage,
     UnknownMessage,
 ]
 
@@ -370,6 +385,13 @@ def parse_message(raw_message: str) -> WebSocketMessage:
                     controller=int(ctrl),
                     minimum=float(mn),
                     maximum=float(mx),
+                )
+
+            # Format: preset /graph/{instance} {uri|null}
+            case ["preset", path, uri]:
+                return PluginPresetMessage(
+                    instance=_bare_instance(path),
+                    preset_uri="" if uri == "null" else uri,
                 )
 
             # Format: pedalboard_edited {0|1}

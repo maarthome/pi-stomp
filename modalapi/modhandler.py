@@ -104,6 +104,7 @@ from modalapi.ws_protocol import (
     DisconnectMessage,
     ParamSetMessage,
     MidiMapMessage,
+    PluginPresetMessage,
     WebSocketMessage,
 )
 from modalapi.pedalboard_monitor import FileChangeMonitor, read_pedalboard_bundle
@@ -1003,6 +1004,15 @@ class Modhandler(Handler):
         elif isinstance(msg, MidiMapMessage):
             # MIDI learn in mod-ui assigned a hardware control to a parameter.
             self._apply_midi_binding(msg.instance, msg.symbol, msg.binding, msg.binding_range)
+
+        elif isinstance(msg, PluginPresetMessage):
+            # How the device learns the preset a plugin booted with, and follows
+            # one picked in the web GUI. mod-ui clears it to "" once the plugin's
+            # state no longer matches the preset.
+            if self._current is not None:
+                plugin = self.current.pedalboard.find_plugin(msg.instance)
+                if plugin is not None:
+                    plugin.preset_uri = msg.preset_uri
 
         elif isinstance(msg, PatchSetMessage):
             self._handle_patch_set(msg)

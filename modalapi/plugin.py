@@ -59,6 +59,8 @@ class Plugin:
         self.controllers: list[Controller] = []
         self.uri: str | None = uri
         self.pedalboard_snapshot: dict[Symbol, float] = {}
+        # The LV2 preset mod-ui reports as loaded; empty when it reports none.
+        self.preset_uri: str = ""
         c: PluginCustomization = customization or PluginCustomization()
         self.category: str | None = c.category or category
         if extra_data is not None:
