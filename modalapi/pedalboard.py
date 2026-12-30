@@ -23,7 +23,16 @@ import urllib.parse
 from typing import Optional
 
 
-from common.parameter import BYPASS_SYMBOL, TTL_ENUMERATION, TTL_INTEGER, MidiCC, Parameter, PortInfo, Symbol
+from common.parameter import (
+    BYPASS_SYMBOL,
+    TTL_ENUMERATION,
+    TTL_INTEGER,
+    MidiCC,
+    Parameter,
+    PortInfo,
+    Symbol,
+    resolve_port_info,
+)
 import modalapi.plugin as Plugin
 from modalapi.connections import Connection, build_connection
 from modalapi.plugin_customization import Customizer, PluginCustomization, default_customizer
@@ -177,7 +186,7 @@ class Pedalboard:
         hi = float(cc.get("maximum", 1.0))
         return (lo, hi) if hi > lo else None
 
-    def hydrate(self, plugin_dict) -> None:
+    def hydrate(self, plugin_dict, sample_rate: float) -> None:
         """Populate plugins and connections from mod-ui. Idempotent."""
         if self.hydrated:
             return
@@ -223,7 +232,7 @@ class Pedalboard:
                 # A board saved before the plugin gained a port lacks it; mod-ui loads it at its default.
                 port = port_values.get(pp["symbol"], {})
                 parameters[symbol] = Parameter(
-                    pp,
+                    resolve_port_info(pp, sample_rate),
                     float(port.get("value", _default_value(pp))),
                     self._binding(port.get("midiCC")),
                     instance_id,
@@ -335,6 +344,7 @@ class Pedalboard:
         x: float,
         y: float,
         info: dict,
+        sample_rate: float,
         instance_number: int | None = None,
     ) -> Optional[Plugin.Plugin]:
         """Build a Plugin from REST metadata. Used for dynamic adds.
@@ -358,7 +368,9 @@ class Pedalboard:
             sym = pp.get("symbol")
             if not sym:
                 continue
-            parameters[Symbol(sym)] = Parameter(pp, _default_value(pp), None, instance_id)
+            parameters[Symbol(sym)] = Parameter(
+                resolve_port_info(pp, sample_rate), _default_value(pp), None, instance_id
+            )
 
         customization = self._customizer(uri)
         parameters = {**_patch_parameters(customization, info, instance_id), **parameters}

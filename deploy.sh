@@ -45,6 +45,25 @@ else
     echo "==> No git version available; device falls back to the package version"
 fi
 
+# The pedal's JACK clients can stay only if they were built from the source we send.
+NATIVE_SUM="$(cat pistomp/native/Makefile pistomp/native/*.[ch] | cksum)"
+NATIVE="$(ssh "${TARGET}" "if command -v make >/dev/null && command -v cc >/dev/null &&
+    command -v pkg-config >/dev/null && [ -e /usr/include/stdio.h ]; then echo build
+elif [ -d ${REMOTE_DIR}/pistomp/native/bin ] &&
+    [ \"\$(cat ${REMOTE_DIR}/pistomp/native/Makefile ${REMOTE_DIR}/pistomp/native/*.[ch] | cksum)\" = '${NATIVE_SUM}' ]; then echo keep
+else echo install
+fi")"
+if [ "${NATIVE}" = install ]; then
+    echo "==> Installing a C compiler on the device (first deploy only, about 40 MB)"
+    if ! ssh "${TARGET}" "sudo apt-get update -qq &&
+        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends make gcc libc6-dev pkg-config"; then
+        echo "ERROR: could not install a C compiler on the device. Is it online?"
+        echo "You can install a .deb of this tree instead. Nothing was deployed."
+        exit 1
+    fi
+    NATIVE=build
+fi
+
 rsync -az --delete \
     --exclude='.venv' --exclude='__pycache__' --exclude='*.pyc' \
     --exclude='.pytest_cache' --exclude='.ruff_cache' --exclude='.coverage' \
@@ -55,6 +74,7 @@ rsync -az --delete \
     --exclude='debian' --exclude='build.sh' \
     --exclude='setup' --exclude='*.md' --exclude='*.yml' --exclude='*.yaml' \
     --exclude='*.json' --exclude='*.toml' --exclude='*.lock' \
+    --exclude='/pistomp/native/bin' \
     --filter='protect .git-meta' \
     ./ \
     "${TARGET}:${REMOTE_DIR}/"
@@ -83,6 +103,12 @@ case "${fit_rc}" in
     0|10) ;;
     *)  echo "    MOD-UI left untouched (exit ${fit_rc}); the web GUI will not auto-fit" ;;
 esac
+
+if [ "${NATIVE}" = build ]; then
+    echo "==> Building the JACK clients"
+    # Remove them first, so a failed build can't leave old ones running with the new Python.
+    ssh "${TARGET}" "rm -rf ${REMOTE_DIR}/pistomp/native/bin && make -C ${REMOTE_DIR}/pistomp/native"
+fi
 
 echo "==> Restarting mod-ala-pi-stomp"
 ssh "${TARGET}" 'sudo systemctl restart mod-ala-pi-stomp'

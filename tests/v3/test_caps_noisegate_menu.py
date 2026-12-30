@@ -200,7 +200,7 @@ def test_parameter_window_scrolls_when_content_overflows(v3_system: SystemFixtur
     assert isinstance(panel, ParameterWindow)
     # 256 is _MIN_WINDOW_W, the with-rows minimum: no rings are pinned in this
     # fork, so the window never widens to the full 304 upstream gets from four.
-    assert (panel.box.width, panel.box.height) == (256, 189)
+    assert (panel.box.width, panel.box.height) == (256, 191)
     snapshot("initial")
 
     # 4 rings + 7 steps into the list reaches the last row.

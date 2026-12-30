@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from enum import Enum
-from typing import NewType, NotRequired, TypedDict, TYPE_CHECKING
+from typing import NewType, NotRequired, TypedDict, TYPE_CHECKING, cast
 import common.util as util
 
 if TYPE_CHECKING:
@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 TTL_ENUMERATION = "enumeration"
 TTL_INTEGER = "integer"
 TTL_LOGARITHMIC = "logarithmic"
+TTL_SAMPLERATE = "sampleRate"
 TTL_TAPTEMPO = "tapTempo"
 TTL_TOGGLED = "toggled"
 
@@ -108,6 +109,20 @@ def is_hidden_port(plugin_info: PortInfo) -> bool:
     return plugin_info.get("designation", "") in HIDDEN_DESIGNATIONS
 
 
+def resolve_port_info(plugin_info: PortInfo, sample_rate: float) -> PortInfo:
+    """Make LV2 sample-rate-relative bounds absolute; defaults are already absolute."""
+    if TTL_SAMPLERATE not in (plugin_info.get("properties") or []):
+        return plugin_info
+    ranges = plugin_info.get("ranges") or {}
+    resolved = dict(plugin_info)
+    resolved["ranges"] = {
+        **ranges,
+        "minimum": float(ranges.get("minimum", 0.0)) * sample_rate,
+        "maximum": float(ranges.get("maximum", 1.0)) * sample_rate,
+    }
+    return cast(PortInfo, resolved)
+
+
 class Type(Enum):
     DEFAULT = 0  # No explicitly defined type (eg. linear float)
     ENUMERATION = 1
@@ -154,6 +169,7 @@ class Parameter:
         self._committed_observers: list[Callable[[Parameter], None]] = []
         self._value: float = float(value)
         self._confirmed: float = float(value)
+        # mod-ui's "channel:controller" mapping, whether or not a control of ours sends it.
         self.binding: str | None = binding
         self.instance_id: str | None = instance_id.lstrip("/") if instance_id else instance_id
         # Set for an LV2 patch property rather than a control port: it travels as
